@@ -88,3 +88,8 @@ add_executable(standalone-test test/standalone_test.cpp)
 target_link_libraries(standalone-test PRIVATE sdk ${LIBS} winmm)
 target_link_options(standalone-test PRIVATE -static -municode)
 set_target_properties(standalone-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${APP}")
+
+# the manual's pictures, drawn on demand: ninja -C build manual-shots
+add_executable(manual-shots EXCLUDE_FROM_ALL test/manual_shots.cpp ${P}/vst/hosting/eventlist.cpp)
+target_link_libraries(manual-shots PRIVATE sdk ${LIBS})
+target_link_options(manual-shots PRIVATE -static)

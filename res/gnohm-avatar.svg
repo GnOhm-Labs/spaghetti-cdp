@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect width="1024" height="1024" fill="#000"/>
+<g transform="translate(512 512) scale(.98) translate(-512 -572)">
+<!-- horns growing out of the ohm, mirrored -->
+<g fill="#fff">
+  <path id="horn" d="M368 372 C274 356 204 298 212 188 C254 260 326 290 438 300 C424 330 400 356 368 372 Z"/>
+  <use href="#horn" transform="matrix(-1 0 0 1 1024 0)"/>
+</g>
+<!-- the ohm -->
+<path fill="none" stroke="#fff" stroke-width="84" d="M176 868 H382 V806 C300 754 246 668 246 562 C246 408 364 318 512 318 C660 318 778 408 778 562 C778 668 724 754 642 806 V868 H848"/>
+<g fill="#fff">
+  <!-- brows and eyes -->
+  <path d="M352 440 L482 482 L472 516 L352 482 Z"/>
+  <path d="M672 440 L542 482 L552 516 L672 482 Z"/>
+  <circle cx="424" cy="540" r="27"/><circle cx="600" cy="540" r="27"/>
+  <!-- moustache -->
+  <path stroke="#000" stroke-width="14" d="M512 590 C470 568 404 574 376 630 C358 666 332 676 312 660 C326 724 410 730 456 690 C482 666 498 646 512 646 C526 646 542 666 568 690 C614 730 698 724 712 660 C692 676 666 666 648 630 C620 574 554 568 512 590 Z"/>
+  <!-- braided beard -->
+  <path d="M444 704 C470 686 554 686 580 704 L560 768 L512 790 L464 768 Z"/>
+  <path d="M466 794 L512 776 L558 794 L536 852 L488 852 Z"/>
+  <path d="M480 862 H544 L534 900 H490 Z"/>
+  <path d="M486 908 H538 L512 972 Z"/>
+</g>
+</g>
+</svg>
