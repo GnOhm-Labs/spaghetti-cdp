@@ -3,6 +3,9 @@
 **Patch sounds through the Composers Desktop Project, like modules on a cable.**
 A VST3 plugin and a standalone program for 64-bit Windows, by GnOhm-Labs.
 
+**Made together with [Claude Code](https://claude.com/claude-code):** the ideas, the choices and the testing
+are GnOhm-Labs'; Claude, Anthropic's AI, wrote the code with me.
+
 Version 0.1.5, an early build. Unofficial: not made or endorsed by the Composers Desktop Project.
 
 ![The patcher: a sound split through two processes, mixed and sent to the Output](docs/screenshots/patcher.png)
@@ -49,7 +52,7 @@ The full guide is [Manual.pdf](Manual.pdf).
 
 - **The Composers Desktop Project** and everyone who wrote its programs. The sound of this program is theirs.
 - **Bjarni Gunnarsson**, whose CDP.sc is where this started, and who kindly agreed to this use.
-- **GnOhm-Labs**, Spaghetti CDP. Built together with Claude Code.
+- **GnOhm-Labs**, Spaghetti CDP. Made together with Claude Code, Anthropic's AI coding tool.
 
 ## Known limits
 
