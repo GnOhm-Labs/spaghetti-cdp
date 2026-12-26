@@ -1,0 +1,11 @@
+build/
+bin/
+cdp8/
+cdp8-build/
+standalone/
+backup-random-fails/
+mockups/
+*.exe
+IDEAS.md
+friend-notes.txt
+__pycache__/

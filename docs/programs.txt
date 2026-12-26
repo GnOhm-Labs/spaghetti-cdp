@@ -1,0 +1,208 @@
+analjoin: join
+asciiget: 
+blur: avrg blur suppress chorus drunk shuffle weave noise scatter spread
+bounce: 
+brkdur: 
+brktopi: 
+brownian: 
+caltrain: 
+cantor: 
+cascade: 
+cdparams: 
+cdparams_other: 
+cdparse: 
+ceracu: 
+channelx: 
+chanphase: 
+chirikov: 
+chorder: 
+chxformat: 
+clicknew: clicknew clicks outfile clicktimes_datafile srate make clicktrack using times listed in are and
+clip: 
+columns: 
+combine: make make2 sum diff interleave max mean cross
+constrict: 
+convert_to_midi: 
+copysfx: 
+crumble: 
+crystal: 
+cubicspline: 
+dirsf: 
+diskspace: 
+distcut: 
+distmark: 
+distmore: bright double segsbkwd segszig
+distort: average divide fractal multiply repeat replim reverse cyclecnt envel harmonic omit replace shuffle delete filter interpolate pitch reform telescope overload pulsed repeat2 interact
+distortt: 
+distrep: 
+distshift: 
+distwarp: 
+dshift: 
+dvdwind: 
+envcut: 
+envel: create cyclic extract impose replace warp tremolo swell attack pluck dovetail curtail scaled timegrid reshape envtobrk envtodb replot dbtogain gaintodb brktoenv dbtoenv
+envnu: expdecay peakchop
+envspeak: 
+extend: zigzag loop iterate freeze scramble drunk sequence sequence2 baktobak doublets repetitions
+features: get
+filter: fixed lohi variable bank bankfrqs userbank varibank varibank2 iterated sweeping phasing vfilters
+filtrage: 
+fixgobo: 
+flatten: 
+flutter: 
+fmdcode: 
+focus: accu exag focus fold freeze hold step
+fofex: extract construct
+formants: get put vocode see getsee
+fractal: wave spectrum
+fracture: 
+frame: 
+freeze: 
+frfractal: 
+fturanal: anal synth
+gate: 
+get_partials: 
+getcol: 
+glisten: 
+gobo: 
+gobosee: 
+grain: count omit repitch timewarp find duplicate rerhythm reverse reposition reorder remotif assess r_extend grev noise_extend align
+grainex: 
+hfperm: hfchords hfchords2 delperm delperm2
+hilite: filter greq band arpeg pluck trace bltr vowels
+histconv: 
+housekeep: extract copy remove chans respec bundle sort disk bakup gate batchexpand endclicks deglitch
+hover: 
+hover2: 
+impulse: 
+interlx: 
+isolate: 
+iterfof: 
+iterline: 
+iterlinef: 
+listdate: 
+logdate: 
+madrid: 
+manysil: 
+matrix: matrix
+maxsamp2: 
+mchanpan: 
+mchanrev: 
+mchiter: 
+mchshred: 
+mchstereo: 
+mchzig: 
+modify: loudness space speed revecho sausage radical spaceform scaledpan findpan convolve stack shudder
+morph: glide bridge morph
+motor: 
+mton: 
+multimix: 
+multiosc: 
+multisynth: 
+newdelay: 
+newmix: 
+newmorph: newmorph newmorph2
+newscales: 
+newsynth: 
+newtex: 
+njoin: 
+nmix: 
+notchinvert: 
+oneform: get put combine
+onset: 
+packet: 
+pagrab: 
+pairex: 
+panorama: 
+partition: 
+peak: 
+peakfind: 
+peakiso: 
+phase: 
+phasor: 
+pitch: altharms octmove transp tune pick chordf chord
+pitchinfo: info zeros see hear convert
+pmodify: 
+prefix: 
+progmach: 
+psow: stretch dupl delete strtrans features grab sustain sustain2 chop interp synth impose split space interleave replace locate cutatgrain reinforce
+ptobrk: 
+pulser: pulser multi synth
+putcol: 
+pvoc: anal synth extract
+quirk: 
+refocus: 
+rejoin: 
+repair: 
+repeater: 
+repitch: getpitch approx exag invert quantise randomise smooth vibrato cut fix combine combineb synth vowels insertzeros insertsil pitchtosil noisetosil analenv generate interp pchtotext pchshift transpose transposef
+retime: 
+rotor: 
+scramble: 
+search: 
+selfsim: selfsim
+sfecho: 
+sfedit: cut cutend zcut zcuts excise excises insert replace insil join masks randcuts randchunks cutmany noisecut syllables joinseq joindyn twixt sphinx noisecut
+sfprops: 
+shifter: 
+shrink: 
+silend: 
+smooth: 
+sndinfo: props len lens sumlen timediff smptime timesmp maxsamp maxsamp2 loudchan findhole diff chandiff prntsnd units maxi zcross
+sorter: 
+spacedesign: stom mtos rotate
+spec: gain gate bare clean cut grab magnify
+specanal: 
+specav: 
+specenv: 
+specfnu: 
+specfold: 
+specgrids: specgrids
+specinfo: windowcnt channel frequency level octvu peak report print
+speclean: clean
+specnu: remove clean subtract slice rand squeeze
+specross: partials
+specsphinx: 
+spectrum: format fixed varying lines
+spectstr: 
+spectune: tune
+spectwin: 
+speculate: 
+specvu: 
+spike: 
+spin: stereo quad
+splinter: 
+strands: 
+strange: shift glis waver invert
+strans: 
+stretch: spectrum time
+stretcha: 
+stutter: 
+submix: merge balance crossfade interleave inbetween inbetween2 mix getlevel attenuate shuffle timewarp spacewarp sync syncattack test fileformat dummy addtomix atstep ongrid faders mergemany pan model
+subtract: 
+superaccu: 
+suppress: 
+synfilt: 
+synspline: 
+synth: wave noise silence spectra clicks chord
+tangent: onefile twofiles sequence list
+tesselate: 
+texmchan: 
+texture: 
+tkusage: 
+tkusage_other: 
+topantail2: 
+tostereo: 
+transit: simple filtered doppler doplfilt sequence list
+tremenv: 
+tremolo: 
+ts: oscil trace
+tsconvert: 
+tunevary: 
+tweet: 
+unknot: 
+vectors: command columns of numbers vectors by column1 column2 outfile flag textfile containing list receives output as text screen determines use to see is acceptable error in checking equality
+verges: 
+vuform: 
+waveform: 
+wrappage: 
