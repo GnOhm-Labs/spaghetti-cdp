@@ -38,7 +38,7 @@ The full guide is [Manual.pdf](Manual.pdf).
 
 | Part | Who made it | License |
 |---|---|---|
-| The plugin and standalone program: patcher, envelopes, LFOs, VST3 hosting, playback, recording, batch, themes, installer, manual, icon | GnOhm-Labs | MIT |
+| The plugin and standalone program: patcher, envelopes, LFOs, VST3 hosting, playback, recording, batch, themes, installer, manual, icon | GnOhm-Labs/Claude Code | MIT |
 | The sound processing itself: the CDP programs ([CDP8](https://github.com/ComposersDesktop/CDP8)) | The Composers Desktop Project and its contributors | LGPL 2.1 |
 | Fixes to the CDP source so that processes stop crashing or doing nothing ([list](docs/cdp-changes.md), [patch](docs/cdp8-fixes.patch)) | GnOhm-Labs, on CDP's code | LGPL 2.1 |
 | The choice of processes and the starting ranges of their settings, from [CDP.sc](https://github.com/bjarnig/CDP.sc) | Bjarni Gunnarsson | MIT |
