@@ -50,7 +50,8 @@
             } else if (hit.box >= 0) {
                 drag_ = dragItem, dragProc_ = -1, dragType_ = hit.box, doubled_ = twice;
             } else if (hit.knob != -1 || hit.setting >= 0) {
-                Node *n = model_.patch.node(sel_);
+                knobNode_ = hit.node ? hit.node : sel_;
+                Node *n = model_.patch.node(knobNode_);
                 if (twice && !right && typeValue(hit.knob, hit.setting)) return;
                 drag_ = dragKnob, knob_ = hit.knob, setting_ = hit.setting;
                 if (hit.knob >= 0 && n && hit.knob < (int)n->link.knobs.size()) {
@@ -67,7 +68,11 @@
             } else if (hit.drag >= 0) {
                 drag_ = dragFile, dragSlot_ = hit.drag;
             } else if (hit.slide) {
-                if (PtInRect(&listBar_, p)) { // the list's scroll bar: it changes nothing in the project
+                if (PtInRect(&chosenBar_, p)) { // the chosen modules' settings, scrolled
+                    const bool held = PtInRect(&chosenThumb_, p);
+                    listGrab_ = held ? y - chosenThumb_.top : (chosenThumb_.bottom - chosenThumb_.top) / 2;
+                    drag_ = dragChosen, slide_ = hit.slide, slide_(x, y);
+                } else if (PtInRect(&listBar_, p)) { // the list's scroll bar: it changes nothing in the project
                     const bool held = PtInRect(&listThumb_, p);
                     listGrab_ = held ? y - listThumb_.top : (listThumb_.bottom - listThumb_.top) / 2;
                     drag_ = dragList, slide_ = hit.slide, slide_(x, y);
@@ -153,7 +158,7 @@
                     const int k = still[at];
                     if (twice && !right && typeValue(k, -1)) return;
                     pushUndo();
-                    drag_ = dragKnob, knob_ = k, setting_ = -1;
+                    drag_ = dragKnob, knob_ = k, setting_ = -1, knobNode_ = n.link.id;
                     if (right) {
                         const Param q = knobParam(n.link, k);
                         n.link.knobs[k] = (float)toNorm(q, q.def);
@@ -231,7 +236,7 @@
         dragTo_ = lastMouse_;
         const bool dragged = std::abs(x - pressAt_.x) > 4 || std::abs(y - pressAt_.y) > 4;
         Node *n = model_.patch.node(sel_);
-        if (drag_ == dragList) slide_(x, y);
+        if (drag_ == dragList || drag_ == dragChosen) slide_(x, y);
         if (drag_ == dragSlide) {
             slide_(x, y);
         } else if (drag_ == dragMark) {
@@ -270,6 +275,7 @@
                 by = -dy * (0.001f + 0.0005f * std::min(5, std::max(0, std::abs(dy) - 1)));
             }
             if (!steps && by == 0) return;
+            n = model_.patch.node(knobNode_);
             if (knob_ >= 0 && n && knob_ < (int)n->link.knobs.size()) {
                 float &v = n->link.knobs[knob_];
                 v = steps ? knobStepped(knobParam(n->link, knob_), v, steps) : std::min(1.f, std::max(0.f, v + by));
@@ -291,7 +297,7 @@
 
     // ask for a number. False if it is a knob that is not one, or nothing to type into
     bool typeValue(int knob, int setting) {
-        const unsigned id = sel_;
+        const unsigned id = knobNode_;
         Node *n = model_.patch.node(id);
         std::wstring name;
         double value, low, high, shown = 1;
@@ -463,10 +469,12 @@
             zoom_ = std::min(1.6f, std::max(0.35f, zoom_ * std::pow(1.12f, (float)notches)));
             panX_ = x - canvas_.left - wx * zoom_;
             panY_ = y - canvas_.top - wy * zoom_;
+        } else if (!many_.empty() && x >= canvas_.right) {
+            chosenScroll_ -= notches * 46; // a row of knobs: here the wheel scrolls, and turns nothing
         } else {
             for (const Hit &h : patchHits_) {
                 POINT p = {x, y};
-                Node *n = model_.patch.node(sel_);
+                Node *n = model_.patch.node(h.node ? h.node : sel_);
                 if (!PtInRect(&h.r, p) || h.knob < 0 || !n || h.knob >= (int)n->link.knobs.size()) continue;
                 const Param q = knobParam(n->link, h.knob);
                 float &v = n->link.knobs[h.knob];
@@ -680,7 +688,7 @@
     // a knob being turned: the panel on the right, and the canvas where the module shows its knobs too
     void repaintKnob() {
         if (pressAt_.y >= canvas_.bottom) return repaint(); // level, attack and release, at the bottom
-        const Node *n = model_.patch.node(sel_);
+        const Node *n = model_.patch.node(knobNode_);
         inspectorStale_ = true;
         const RECT side = {canvas_.right, kTopH, stillW_, canvas_.bottom};
         if (patchWin_) InvalidateRect(patchWin_, &side, FALSE);
@@ -702,7 +710,7 @@
     void setSearch(const std::wstring &s) { find_ = narrow(s), listScroll_ = 0; }
 
   private:
-    enum { dragNone, dragPan, dragNode, dragCable, dragKnob, dragGain, dragItem, dragFile, dragMap, dragMark, dragBand, dragGroup, dragSlide, dragMod, dragLevel, dragList };
+    enum { dragNone, dragPan, dragNode, dragCable, dragKnob, dragGain, dragItem, dragFile, dragMap, dragMark, dragBand, dragGroup, dragSlide, dragMod, dragLevel, dragList, dragChosen };
     static const int kBoxW = 176, kSideW = 232, kInspectorW = 300, kTopH = 44, kBottomH = 150, kSoundsH = 116, kShutW = 24;
 
     // ---- geometry ----
@@ -918,7 +926,10 @@
     // several boxes at once: then none of them is "the" chosen one (sel_)
     void choose(const std::set<unsigned> &ids) {
         select(ids.size() == 1 ? *ids.begin() : 0);
-        if (ids.size() > 1) many_ = ids;
+        if (ids.size() > 1) {
+            if (many_ != ids) chosenScroll_ = 0;
+            many_ = ids;
+        }
     }
     bool isChosen(unsigned id) const { return id == sel_ || many_.count(id) != 0; }
     // the chosen boxes, however many
@@ -1198,9 +1209,10 @@
   public:
     std::function<bool(const std::wstring &, double &)> askNumber; // the tests answer in place of the box
     int travel_ = 0;                                              // of a slow drag, not yet a whole step
-    bool knobPoint(int knob, POINT &p) const { // where the chosen module's knob is on the right, for the tests
+    void chooseBoxes(const std::set<unsigned> &ids) { choose(ids); }
+    bool knobPoint(int knob, POINT &p, unsigned node = 0) const { // where a module's knob is on the right, for the tests
         for (const Hit &h : patchHits_)
-            if (h.knob == knob) return p = POINT{(h.r.left + h.r.right) / 2, (h.r.top + h.r.bottom) / 2}, true;
+            if (h.knob == knob && h.node == node) return p = POINT{(h.r.left + h.r.right) / 2, (h.r.top + h.r.bottom) / 2}, true;
         return false;
     }
     // the test drags the fader
@@ -1373,16 +1385,16 @@
                 if (at.size() > 1) g.DrawLines(&line, at.data(), (INT)at.size());
             }
         }
-        // sockets: a green circle where sound goes in, a red one where it comes out, in every theme
-        SolidBrush into(Color(255, 79, 190, 112)), from(Color(255, 224, 82, 82));
-        Pen rim(theme::color(theme::well), 1.5f);
+        // sockets: a green ring where sound goes in, a red one where it comes out, in every theme
+        SolidBrush hole(theme::color(theme::well));
+        Pen into(Color(255, 79, 190, 112), 2.4f), from(Color(255, 224, 82, 82), 2.4f);
         for (int out = 0; out < 2; out++) {
             const int count = out ? Patch::outputs(n) : model_.patch.inputs(n);
             for (int k = 0; k < count; k++) {
                 long px, py;
                 portAt(n, k, out != 0, px, py);
-                g.FillEllipse(out ? &from : &into, (int)px - 6, (int)py - 6, 12, 12);
-                g.DrawEllipse(&rim, (int)px - 7, (int)py - 7, 14, 14);
+                g.FillEllipse(&hole, (int)px - 6, (int)py - 6, 12, 12);
+                g.DrawEllipse(out ? &from : &into, (int)px - 6, (int)py - 6, 12, 12);
                 if (count > 1 && (n.type == nProcess || n.type == nSplit))
                     text(g, out ? (k ? L"R" : L"L") : (k ? L"B" : L"A"), (int)px + (out ? -18 : 9), (int)py - 8, 12, 16, 11, accent());
             }
@@ -1890,23 +1902,11 @@
             if (show) MoveWindow(note_, x, kTopH + 40, w, 160, TRUE);
             ShowWindow(note_, show ? SW_SHOW : SW_HIDE);
         }
+        chosenBar_ = chosenThumb_ = RECT{};
         if (sideShut_) return;
         int y = kTopH + 8;
         if (preview_) return previewPanel(g, x, y, w, height);
-        if (!many_.empty()) {
-            wchar_t title[48];
-            swprintf(title, 48, L"%d modules chosen", (int)many_.size());
-            text(g, title, x, y, w - 26, 26, 16, ink());
-            const int third = (w - 8) / 3;
-            button(g, x, y + 34, third, 24, L"Bypass", false, [this] { bypass(); });
-            button(g, x + third + 4, y + 34, third, 24, L"Copy", false, [this] { duplicate(); });
-            button(g, x + 2 * third + 8, y + 34, third, 24, L"Delete", false, [this] { removeSelected(); });
-            static const wchar_t *const hints[] = {L"Drag one of them to move them all.", L"Click one to choose only that one.",
-                                                   L"Del, Ctrl+D and B work on all."};
-            y += 56;
-            for (const wchar_t *line : hints) text(g, line, x, y += 19, w, 18, 12, dim());
-            return;
-        }
+        if (!many_.empty()) return chosenPanel(g, x, y, w, height);
         if (!n) {
             static const wchar_t *const help[] = {
                 L"Double-click a process or module to add", L"it, or drag it onto the canvas, or onto", L"a cable to put it in between.", L"",
@@ -2012,6 +2012,75 @@
         }
     }
 
+    // several modules chosen: the settings of every process among them, each in its own frame
+    void chosenPanel(Gdiplus::Graphics &g, int x, int y, int w, int height) {
+        using namespace Gdiplus;
+        wchar_t title[48];
+        swprintf(title, 48, L"%d modules chosen", (int)many_.size());
+        text(g, title, x, y, w - 26, 26, 16, ink());
+        const int quarter = (w - 12) / 4;
+        auto top = [&](int i, const wchar_t *label, std::function<void()> click) {
+            button(g, x + i * (quarter + 4), y + 34, quarter, 24, label, false, click);
+        };
+        std::vector<const Node *> with; // those with something to set, as they lie on the canvas
+        for (const Node &n : model_.patch.nodes)
+            if (many_.count(n.link.id) && n.type == nProcess && !n.link.knobs.empty()) with.push_back(&n);
+        std::stable_sort(with.begin(), with.end(), [](const Node *a, const Node *b) { return a->x != b->x ? a->x < b->x : a->y < b->y; });
+        top(0, L"Random", [this] { randomiseBox(); });
+        top(1, L"Bypass", [this] { bypass(); });
+        top(2, L"Copy", [this] { duplicate(); });
+        top(3, L"Delete", [this] { removeSelected(); });
+        y += 66;
+        const int bottom = height - kBottomH - 4, view = std::max(46, bottom - y);
+        auto tall = [](const Node &n) { return 28 + ((int)n.link.knobs.size() + 2) / 3 * 46 + 2; };
+        int all = -6;
+        for (const Node *n : with) all += tall(*n) + 6;
+        chosenScroll_ = std::max(0, std::min(chosenScroll_, all - view));
+        const bool bar = all > view;
+        const int wide_ = bar ? w - 12 : w, each = (wide_ - 16) / 3;
+        if (with.empty()) {
+            text(g, L"Nothing to set in these.", x, y, w, 18, 12, dim());
+            return;
+        }
+        const GraphicsState saved = g.Save();
+        g.SetClip(Rect(x - 2, y, w + 4, view), CombineModeIntersect);
+        const size_t first = hits_.size();
+        int at = y - chosenScroll_;
+        for (const Node *n : with) {
+            const int h = tall(*n);
+            if (at + h > y && at < y + view) {
+                const unsigned id = n->link.id;
+                Pen around(n->link.bypass ? theme::color(theme::edge) : theme::color(theme::accent, 150), 1.5f);
+                g.DrawRectangle(&around, x, at, wide_ - 1, h - 1);
+                text(g, wide(titleOf(n->link)) + (n->link.bypass ? L"  (bypassed)" : L""), x + 6, at + 4, wide_ - 72, 20, 13, ink());
+                button(g, x + wide_ - 64, at + 4, 60, 20, L"Random", false, [this, id] { randomise(id); });
+                const size_t before = hits_.size();
+                for (size_t k = 0; k < n->link.knobs.size(); k++)
+                    knobAt(g, n->link, (int)k, x + 4 + (int)k % 3 * (each + 4), at + 28 + (int)k / 3 * 46, each);
+                for (size_t i = before; i < hits_.size(); i++) hits_[i].node = id;
+            }
+            at += h + 6;
+        }
+        g.Restore(saved);
+        for (size_t i = first; i < hits_.size(); i++) // nothing answers where it is scrolled out of sight
+            hits_[i].r.top = std::max<LONG>(hits_[i].r.top, y), hits_[i].r.bottom = std::min<LONG>(hits_[i].r.bottom, y + view);
+        if (!bar) return;
+        const int bx = x + w - 8, thumb = std::max(24, view * view / all), room = std::max(1, view - thumb), last = all - view;
+        const int ty = y + (room * chosenScroll_ + last / 2) / last;
+        chosenBar_ = RECT{bx - 3, y, bx + 11, y + view};
+        chosenThumb_ = RECT{bx - 3, ty, bx + 11, ty + thumb};
+        SolidBrush track(theme::color(theme::panel)), handle(accent());
+        g.FillRectangle(&track, bx, y, 8, view);
+        g.FillRectangle(&handle, bx, ty, 8, thumb);
+        Hit hit;
+        hit.r = chosenBar_;
+        hit.slide = [this, y, room, last](int, int my) {
+            const int to = std::max(0, std::min(room, my - listGrab_ - y));
+            chosenScroll_ = (to * last + room / 2) / room;
+        };
+        hits_.push_back(hit);
+    }
+
     // what a single click in the list shows: the module, its settings and which of them can move
     void previewPanel(Gdiplus::Graphics &g, int x, int y, int w, int height) {
         using namespace Gdiplus;
@@ -2072,17 +2141,24 @@
         }
     }
 
-    void randomiseBox() {
-        Node *n = model_.patch.node(sel_);
-        if (!n || n->type != nProcess) return;
-        pushUndo();
+    // the settings of the chosen module, or of all the chosen ones, thrown anew: one step to undo
+    void randomiseBox() { randomise(chosenIds()); }
+    void randomise(unsigned id) { randomise(std::vector<unsigned>{id}); }
+    void randomise(const std::vector<unsigned> &ids) {
         std::uniform_real_distribution<float> d(0.f, 1.f);
-        for (size_t k = 0; k < n->link.knobs.size(); k++) {
-            const Param q = knobParam(n->link, (int)k);
-            if (q.extra) continue; // the optional ones stay as they are
-            n->link.knobs[k] = (float)toNorm(q, toPlain(q, d(random_)));
+        bool kept = false;
+        for (unsigned id : ids) {
+            Node *n = model_.patch.node(id);
+            if (!n || n->type != nProcess || n->link.knobs.empty()) continue;
+            if (!kept) pushUndo(), kept = true;
+            n = model_.patch.node(id);
+            for (size_t k = 0; k < n->link.knobs.size(); k++) {
+                const Param q = knobParam(n->link, (int)k);
+                if (q.extra) continue; // the optional ones stay as they are
+                n->link.knobs[k] = (float)toNorm(q, toPlain(q, d(random_)));
+            }
         }
-        host_.dirty();
+        if (kept) host_.dirty();
     }
 
     void transport(Gdiplus::Graphics &g, int width, int height) {
@@ -2459,6 +2535,9 @@
     float zoom_ = 1, panX_ = 0, panY_ = 0, grabX_ = 0, grabY_ = 0, mapScale_ = 1, mapLeft_ = 0, mapTop_ = 0;
     int drag_ = dragNone, dragProc_ = -1, dragType_ = 0, gain_ = 0, cableOut_ = 0, listScroll_ = 0;
     int listGrab_ = 0; // where in the scroll bar's thumb it is held
+    unsigned knobNode_ = 0; // the module whose knob is held
+    int chosenScroll_ = 0;  // the settings of several chosen modules
+    RECT chosenBar_ = {}, chosenThumb_ = {};
     int waveX_ = 0, waveY_ = 0, waveW_ = 1;
     int soundX_[2] = {}, soundW_[2] = {1, 1}; // the pictures of A and B at the top
     bool sideShut_ = false; // the panel on the right

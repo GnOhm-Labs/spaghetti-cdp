@@ -21,9 +21,10 @@ SetCompressorDictSize 64 ; the CDP programs go in twice, and are found to be the
 !insertmacro MUI_PAGE_LICENSE "cdp8\LICENSE"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE OneAtLeast
 !insertmacro MUI_PAGE_COMPONENTS
-; where the program goes (the manual and uninstaller with it, also without the program)
+; where the program goes, the notes and uninstaller with it; not asked for the plugin alone
+!define MUI_PAGE_CUSTOMFUNCTION_PRE AppOnly
 !define MUI_PAGE_HEADER_TEXT "Program folder"
-!define MUI_PAGE_HEADER_SUBTEXT "For the standalone program, the manual and the uninstaller."
+!define MUI_PAGE_HEADER_SUBTEXT "For the standalone program, with its manual, licences and uninstaller."
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_CUSTOMFUNCTION_PRE VstOnly
 !define MUI_PAGE_HEADER_TEXT "VST3 folder"
@@ -55,9 +56,10 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Section "-both" ; what either of them comes with
+Section "-both" ; what either of them comes with: beside the program, or in the plugin if that is all there is
   SetShellVarContext all
   SetOverwrite on
+  Call NotesPlace
   ; it was first called CDP Render, with the same plugin ID: that one has to go
   RMDir /r "$COMMONFILES64\VST3\CDP Render.vst3"
   RMDir /r "$PROGRAMFILES64\CDP Render"
@@ -95,12 +97,20 @@ Section "Standalone program, no DAW needed" SecApp
     Abort
   File /r "standalone\Resources"
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
+  WriteRegStr HKLM "${KEY}" "InstallLocation" "$INSTDIR"
+  ; notes of a plugin installed alone before: they are beside the program now (the plugin keeps its licences)
+  StrCpy $0 "$VstDir\${NAME}.vst3\Contents\Resources"
+  ${If} $0 != "$INSTDIR\Resources"
+    Delete "$0\Read me.txt"
+    Delete "$0\cdp-changes.md"
+    Delete "$0\cdp8-fixes.patch"
+    Delete "$0\uninstall.exe"
+  ${EndIf}
 SectionEnd
 
 Section "-remember"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKLM "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
@@ -121,6 +131,23 @@ Function OneAtLeast
   ${If} $0 = 0
     MessageBox MB_ICONEXCLAMATION "Tick the VST3 plugin, the standalone program, or both."
     Abort
+  ${EndIf}
+FunctionEnd
+
+Function AppOnly ; no program ticked, no program folder to ask about
+  SectionGetFlags ${SecApp} $0
+  IntOp $0 $0 & ${SF_SELECTED}
+  ${If} $0 = 0
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function NotesPlace ; the plugin alone keeps them in itself, unless a program is already installed
+  SectionGetFlags ${SecApp} $0
+  IntOp $0 $0 & ${SF_SELECTED}
+  ${If} $0 = 0
+  ${AndIfNot} ${FileExists} "$INSTDIR\${NAME}.exe"
+    StrCpy $INSTDIR "$VstDir\${NAME}.vst3\Contents\Resources"
   ${EndIf}
 FunctionEnd
 

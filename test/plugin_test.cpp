@@ -1923,6 +1923,21 @@ int main(int argc, char **argv) {
             patchPicture(*be, nullptr, 1500, 900);
             CHECK(be->hoverCable(on.x, on.y - 60) && be->hotCable() == -1);
         }
+        { // several chosen: all their settings on the right, each knob turning its own module
+            Model &bm = bp->model();
+            bm.patch = Patch();
+            const unsigned one = bm.addNode(nProcess, find("Repeat"), 0, 0), two = bm.addNode(nProcess, find("Repeat"), 300, 0);
+            be->chooseBoxes({one, two});
+            patchPicture(*be, nullptr, 1500, 900);
+            POINT p = {};
+            CHECK(be->knobPoint(0, p, one) && be->knobPoint(0, p, two));
+            const float was1 = bm.patch.node(one)->link.knobs[0], was2 = bm.patch.node(two)->link.knobs[0];
+            be->patchDown(p.x, p.y, false, false);
+            be->patchMove(p.x, p.y - 60, false);
+            be->patchUp(p.x, p.y - 60);
+            CHECK(bm.patch.node(two)->link.knobs[0] != was2 && bm.patch.node(one)->link.knobs[0] == was1);
+            CHECK(be->patchChosen() == 2);
+        }
         bp->model().working = 7; // a long render counts its seconds on its own module
         be->countRender(1000);
         CHECK(be->renderingText(7) == L"rendering...");

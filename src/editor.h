@@ -285,6 +285,7 @@ class Editor : public Steinberg::CPluginView {
         int cut = -1;            // the picture of A or B, with its start and end
         std::function<void(int, int)> slide = {}; // pressed, then dragged along: the patch view's bars
         int tip = -1;            // the slot view: the process an info card is shown for
+        unsigned node = 0;       // a knob of this module, 0 for the chosen one
     };
 
     // an envelope window: a lane for each knob of one module that can move, and how it was last drawn
