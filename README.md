@@ -13,8 +13,11 @@ Version 0.1.6, an early build. Unofficial: not made or endorsed by the Composers
 ## Download
 
 Get **Spaghetti-CDP-Setup-0.1.6.exe** from the [releases page](https://github.com/GnOhm-Labs/spaghetti-cdp/releases)
-(64-bit Windows). The installer lets you choose the VST3, the standalone program, or both. It is not code-signed,
-so Windows may warn you: choose **More info**, then **Run anyway**, if you trust where you got it.
+(64-bit Windows). The installer lets you choose the VST3, the standalone program, or both.
+
+> **Windows will probably warn you.** The installer is not code-signed, so you may see *"Windows protected your PC"*.
+> Click **More info**, then **Run anyway**. Only do that for a copy downloaded from this page. Your browser may also
+> ask whether to keep the file.
 
 ## What it is
 
