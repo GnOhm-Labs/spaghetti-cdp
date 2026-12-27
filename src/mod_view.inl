@@ -226,11 +226,11 @@
                 std::vector<int> can;
                 for (int k = 0; k < (int)n.link.knobs.size(); k++)
                     if (knobMoves(n.link, k)) can.push_back(k);
-                if (can.empty()) return model_.say("CDP cannot move any knob of this one over time.");
+                if (can.empty()) return model_.say("CDP cannot move any control of this one over time.");
                 to = n.link.id, knob = -1;
                 if (n.folded) {
                     n.folded = false;
-                    if (can.size() > 1) return model_.say("Opened it: drag to the diamond of the knob you want.");
+                    if (can.size() > 1) return model_.say("Opened it: drag to the diamond of the control you want.");
                     knob = can[0];
                 } else {
                     const std::vector<int> still = plainKnobs(n);
@@ -239,14 +239,14 @@
                     if (at >= 0 && at < (int)still.size()) knob = still[at];
                     for (int k : can) // or one whose envelope is drawn: its diamond is not there yet
                         if (knob < 0 && can.size() == 1) knob = k;
-                    if (knob < 0) return model_.say("Drop it on one of the knobs with a diamond.");
+                    if (knob < 0) return model_.say("Drop it on one of the controls with a diamond.");
                 }
             } else { // dropped on a modulator, from a knob
                 if (!isModulator(n.type)) return;
                 from = n.link.id;
             }
             if (model_.patch.modulate(from, to, knob, amount)) remember(before), host_.dirty();
-            else model_.say("CDP cannot move this knob over time.");
+            else model_.say("CDP cannot move this control over time.");
             return;
         }
     }
@@ -412,10 +412,10 @@
         if (hidden) text(g, std::to_wstring(hidden) + L" more: make the window taller.", x, y, w, 16, 11, dim()), y += 18;
         if (!count) {
             text(g, L"Nothing yet. Open a process module and drag", x, y, w, 18, 12, dim()), y += 18;
-            text(g, L"from this module's diamond to a knob's.", x, y, w, 18, 12, dim()), y += 18;
+            text(g, L"from this module's diamond to a control's.", x, y, w, 18, 12, dim()), y += 18;
         }
         if (y + 56 <= bottom) {
-            text(g, L"The knob stays the centre of the swing.", x, y + 6, w, 18, 12, dim());
+            text(g, L"The control stays the centre of the swing.", x, y + 6, w, 18, 12, dim());
             text(g, L"Press Render to hear a change.", x, y + 26, w, 18, 12, accent());
         }
         button(g, x, std::min(bottom - 24, y + 52), 92, 22, L"Delete module", false, [this] { removeSelected(); });

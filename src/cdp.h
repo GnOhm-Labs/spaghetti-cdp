@@ -227,8 +227,56 @@ class Runner {
     Runner(const std::wstring &programs, std::atomic<bool> *cancel = nullptr, int seconds = 600)
         : programs_(programs), cancel_(cancel), until_(seconds ? GetTickCount64() + (ULONGLONG)seconds * 1000 : 0) {}
 
+    // The waveset programs lose exact silence at the start and the end of a sound. They get what
+    // lies between, and the silence is put back around what they make.
     Result run(const Proc &proc, const std::vector<double> &values, const Sound &a, const Sound &b,
                const Curves &curves = Curves()) {
+        const size_t n = a.frames();
+        size_t lead = 0, trail = 0;
+        auto quiet = [&](size_t i) {
+            for (auto &ch : a.ch)
+                if (i < ch.size() && std::fabs(ch[i]) > 1e-5f) return false;
+            return true;
+        };
+        if (losesSilence(proc)) {
+            while (lead < n && quiet(lead)) lead++;
+            while (lead < n && trail < n - lead && quiet(n - 1 - trail)) trail++;
+        }
+        if (lead == n || !(lead + trail)) return runWhole(proc, values, a, b, curves); // nothing to keep, or all silence
+        Sound middle = a;
+        for (auto &ch : middle.ch) ch.assign(ch.begin() + lead, ch.end() - trail);
+        Result r = runWhole(proc, values, middle, b, within(curves, (double)lead / n, (double)(n - trail) / n));
+        if (r.error.empty())
+            for (auto &ch : r.sound.ch) ch.insert(ch.begin(), lead, 0.f), ch.insert(ch.end(), trail, 0.f);
+        return r;
+    }
+
+    static bool losesSilence(const Proc &proc) {
+        const std::string cmd = proc.cmd ? proc.cmd : std::string(proc.program ? proc.program : "") + " ";
+        for (const char *word : {"distort ", "distmore ", "distrep ", "distshift ", "distwarp ", "quirk ", "distmark ", "distcut ",
+                                 "distortt ", "scramble ", "splinter "})
+            if (cmd.rfind(word, 0) == 0) return true;
+        return cmd.find("psow synth") != std::string::npos || cmd.find("tweet tweet") != std::string::npos;
+    }
+
+    // the envelopes as they run over the stretch from..to of the sound, so they stay where drawn
+    static Curves within(const Curves &curves, double from, double to) {
+        Curves out(curves.size());
+        for (size_t i = 0; i < curves.size(); i++) {
+            const Curve &c = curves[i];
+            if (c.empty()) continue;
+            out[i].push_back({0.f, along(c, (float)from)});
+            for (const Point &p : c) {
+                if (p.t <= from) out[i][0].bend = p.bend;
+                else if (p.t < to) out[i].push_back({(float)((p.t - from) / (to - from)), p.v, p.bend});
+            }
+            out[i].push_back({1.f, along(c, (float)to)});
+        }
+        return out;
+    }
+
+  private:
+    Result runWhole(const Proc &proc, const std::vector<double> &values, const Sound &a, const Sound &b, const Curves &curves) {
         Result r;
         tracks_.clear();
         if (a.empty() && proc.kind != Make) return fail("Load or record a sound first.");
@@ -306,6 +354,7 @@ class Runner {
         return r;
     }
 
+  public:
     ~Runner() { removeFolder(); }
 
     bool held = false; // a setting went past what CDP allows for this sound and was held at its limit

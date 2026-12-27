@@ -27,7 +27,7 @@ with MSVC's AddressSanitizer. All of them, as a patch: `docs/cdp8-fixes.patch`
 
 Changed lines mostly carry a "CDP Render" comment.
 
-## Settings and envelopes that did nothing (found by sweeping every knob)
+## Settings and envelopes that did nothing (found by sweeping every control)
 
 - cascade (`science/cascade.c`): the clock never moved, so only the first value of an envelope
   was read.

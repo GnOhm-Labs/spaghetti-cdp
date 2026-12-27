@@ -1561,7 +1561,7 @@
             part(1, L"Stop", false, [this] { model_.silence(); });
             part(2, L"Load...", false, [this, slot] {
                 wchar_t file[MAX_PATH] = L"";
-                if (askFile(file, false)) load(slot, file);
+                if (askFile(file, false)) loadByUser(slot, file);
             });
             if (slot == kA) {
                 const bool on = model_.recording();
@@ -1633,13 +1633,18 @@
         g.FillRectangle(&back, x, wy, w, wh);
         capWave_ = RECT{x, wy, x + w, wy + wh};
         if (to > from) {
-            const std::vector<float> at = model_.capPeaks(from, to, w);
-            std::vector<RectF> bars(at.size());
-            for (size_t i = 0; i < at.size(); i++) {
-                const float half = at[i] * (wh / 2 - 2);
-                bars[i] = RectF((REAL)(x + i), wy + wh / 2 - half - 0.5f, 1.f, 2 * half + 1);
+            const std::vector<float> at = model_.capPeaks(from, to, w); // left, then right
+            bool stereo = false; // the same on both sides: one picture says it
+            for (int i = 0; i < w && !stereo; i++) stereo = std::fabs(at[i] - at[w + i]) > 0.002f;
+            const int lanes = stereo ? 2 : 1, tall = wh / lanes;
+            for (int lane = 0; lane < lanes; lane++) {
+                std::vector<RectF> bars(w);
+                for (int i = 0; i < w; i++) {
+                    const float half = at[lane * w + i] * (tall / 2 - (stereo ? 1 : 2));
+                    bars[i] = RectF((REAL)(x + i), wy + lane * tall + tall / 2 - half - 0.5f, 1.f, 2 * half + 1);
+                }
+                g.FillRectangles(&wave, bars.data(), w);
             }
-            g.FillRectangles(&wave, bars.data(), (INT)bars.size());
             if (picked) {
                 const int a = capX(std::max(capA_, from)), b = std::max(a + 1, capX(capB_));
                 SolidBrush wash(theme::color(theme::ink, 60)), mark(theme::color(theme::play));
@@ -2223,7 +2228,7 @@
                 const int slot = n->type == nSoundA ? kA : kB;
                 third(0, L"Load WAV...", false, [this, slot] {
                     wchar_t file[MAX_PATH] = L"";
-                    if (askFile(file, false)) load(slot, file);
+                    if (askFile(file, false)) loadByUser(slot, file);
                 });
                 third(1, L"Play", false, [this, slot] { model_.audition(slot); });
                 if (slot == kA) {
@@ -2754,7 +2759,7 @@
                         if (n.type == nSoundB && e->worldX(at.x) >= n.x && e->worldX(at.x) <= n.x + kBoxW && e->worldY(at.y) >= n.y &&
                             e->worldY(at.y) <= n.y + 100)
                             slot = kB;
-                    e->load(slot, f);
+                    e->loadByUser(slot, f);
                 }
             }
             DragFinish(drop);

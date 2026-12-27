@@ -27,7 +27,7 @@ them, press **Render**, and drag the result to your DAW's track. It is **not** a
 
 ## What it does
 
-- **Hundreds of CDP processes** in 18 groups, with their settings as knobs.
+- **Hundreds of CDP processes** in 18 groups, with their settings as controls.
 - **A patcher**: chains, splits, mixes, joins and notes. Only what changed is rendered again.
 - **Envelopes** for settings CDP can move over time, with points and curves you can bend.
 - **LFO and step LFO** modules, free or synced to tempo, cabled to any movable setting.
@@ -100,8 +100,8 @@ The plugin, written straight into `L:\VST3-Test`:
 Tests:
 
     build/plugin-test.exe 'L:\CDPVST\bin' build/window.bmp
-    build/procs-test.exe 'L:\CDPVST\bin' --ends   # every process, every knob at both ends
-    build/procs-test.exe 'L:\CDPVST\bin' --varies > probe.log && python scripts/probe.py probe.log   # which knobs get an E
+    build/procs-test.exe 'L:\CDPVST\bin' --ends   # every process, every control at both ends
+    build/procs-test.exe 'L:\CDPVST\bin' --varies > probe.log && python scripts/probe.py probe.log   # which controls get an E
 
 ## License
 

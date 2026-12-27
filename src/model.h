@@ -596,7 +596,7 @@ class Model {
         const size_t size = (size_t)(rate * kCapSeconds);
         if (size != cap_[0].size()) { // another rate: what was kept would play at the wrong one
             for (auto &c : cap_) c.assign(size, 0.f);
-            capPeak_.assign(kCapSeconds * kCapBins, 0.f);
+            capPeak_.assign(kCapSeconds * kCapBins * 2, 0.f); // left and right of each bin
             capRate_ = rate;
             capTotal_ = 0;
         }
@@ -618,9 +618,9 @@ class Model {
         std::fill(capPeak_.begin(), capPeak_.end(), 0.f);
         changed++;
     }
-    // the outline of the stretch from..to in w columns, the loudest at 1
+    // the outline of the stretch from..to in w columns, the left side's and then the right's, the loudest at 1
     std::vector<float> capPeaks(unsigned long long from, unsigned long long to, int w) const {
-        std::vector<float> at(std::max(0, w), 0.f);
+        std::vector<float> at(2 * std::max(0, w), 0.f);
         std::lock_guard<std::mutex> lock(m_);
         const double bin = capRate_ / kCapBins;
         if (to <= from || capPeak_.empty()) return at;
@@ -628,8 +628,10 @@ class Model {
         for (int i = 0; i < w; i++) {
             const auto a = (unsigned long long)((from + (to - from) * (double)i / w) / bin);
             const auto b = std::max(a + 1, (unsigned long long)((from + (to - from) * (double)(i + 1) / w) / bin));
-            for (auto k = a; k < b; k++) at[i] = std::max(at[i], capPeak_[k % capPeak_.size()]);
-            top = std::max(top, at[i]);
+            for (int c = 0; c < 2; c++) {
+                for (auto k = a; k < b; k++) at[c * w + i] = std::max(at[c * w + i], capPeak_[2 * (k % (capPeak_.size() / 2)) + c]);
+                top = std::max(top, at[c * w + i]);
+            }
         }
         for (float &v : at) v /= top;
         return at;
@@ -791,9 +793,10 @@ class Model {
         for (int i = 0; i < kept; i++) {
             const unsigned long long n = capTotal_;
             cap_[0][n % size] = mix_[0][i], cap_[1][n % size] = mix_[1][i];
-            float &peak = capPeak_[(size_t)(n / bin % capPeak_.size())];
-            const float loud = std::max(std::fabs(mix_[0][i]), std::fabs(mix_[1][i]));
-            peak = n % bin ? std::max(peak, loud) : loud;
+            for (int c = 0; c < 2; c++) {
+                float &peak = capPeak_[2 * (size_t)(n / bin % (capPeak_.size() / 2)) + c];
+                peak = n % bin ? std::max(peak, std::fabs(mix_[c][i])) : std::fabs(mix_[c][i]);
+            }
             capTotal_ = n + 1;
         }
     }

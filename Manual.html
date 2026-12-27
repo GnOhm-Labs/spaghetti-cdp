@@ -47,17 +47,21 @@ send it to Sound A.</li></ul>
 <li>Shift while dragging a point moves it finely.</li></ul>
 <h3>Rendering</h3>
 <ul><li>With <b>Auto</b> on, the sound is no longer stopped while you change things: the new render takes over from it.</li>
-<li>Quick renders follow a knob or an envelope point as you drag.</li>
+<li>Quick renders follow a control or an envelope point as you drag.</li>
 <li>A module counts the seconds while it renders.</li></ul>
 <h3>Patching and settings</h3>
 <ul><li>Inputs are green rings and outputs red rings. The ring a dragged cable would go into swells.</li>
 <li>Cables rest dimmed; the one under the pointer lights up.</li>
 <li>With several modules chosen, all their settings show on the right, with <b>Random</b> for all or for one.</li>
-<li>Knobs and the start and end markers drag smoothly; every setting of a module is on the right.</li>
+<li>Controls and the start and end markers drag smoothly; every setting of a module is on the right.</li>
 <li>The process list is framed, has a scroll bar, and marks favourites with a star.</li></ul>
 <h3>The window</h3>
 <ul><li>Sounds A and B and the Capture box each have <b>Hide</b>, to give the patch more room on small screens.</li>
 <li>In Reaper, <b>Import selected item</b> sits beside <b>Load...</b>, and a small box says what it does.</li></ul>
+<h3>Sounds</h3>
+<ul><li>Stereo sounds are drawn as two waveforms, left above right; mono sounds as one.</li>
+<li>The waveset processes keep the silence at the start and end of a sound.</li>
+<li>Loading a sound that starts with silence asks whether to leave it out.</li></ul>
 <h3>Installer</h3>
 <ul><li>Choose the VST3, the standalone program, or both, and where they go.</li></ul>
 </div>
@@ -78,7 +82,7 @@ unknown: choose <b>More info</b>, then <b>Run anyway</b>, if you trust where you
   <li>Drop a WAV file on the window, or press <b>Load...</b> under A.</li>
   <li>Click a group on the left, then double-click a process. It appears as a module.</li>
   <li>Drag a cable from the <b>Sound A</b> module to the new module, and from the new module to <b>Output</b>.</li>
-  <li>Set the knobs on the right.</li>
+  <li>Set the controls on the right.</li>
   <li>Press <b>Render</b>, then <b>Play</b>.</li>
   <li>Drag the waveform at the bottom onto your timeline.</li>
 </ol>
@@ -104,13 +108,15 @@ morphing. A and B must have the same sample rate.</p>
   <tr><td>Load a file</td><td><b>Load...</b> under the picture, or drop a WAV file on it.</td></tr>
   <tr><td>Record</td><td><b>Record</b> under A takes up to 60 seconds of what plays on the track, or of the standalone's input.</td></tr>
   <tr><td>From Reaper</td><td>Select an item in the arrange window, press <b>Import selected item</b> (beside Load... in the top row) and choose <b>Into Sound A</b> or <b>Into Sound B</b>. You get the part the item shows, up to 10 minutes. With several items selected the first is taken. Render MIDI items to audio first.</td></tr>
+  <tr><td>Silence at the start</td><td>When a file you load or import starts with silence, you are asked whether to leave it out. It only moves the start marker: right click the picture to get it back.</td></tr>
+  <tr><td>Stereo, mono</td><td>A stereo sound is drawn as two waveforms, left above right; a mono sound as one. The same goes for modules, the result and the Capture box.</td></tr>
   <tr><td>Use a part</td><td>Drag across a picture to use only that part. Move the markers to adjust it. Right click for the whole sound again.</td></tr>
   <tr><td>Listen, remove</td><td><b>Play</b> and <b>Stop</b> under each picture; <b>Clear</b> empties B.</td></tr>
 </table>
 
 <h2>6. Capture</h2>
 <p>The box under A and B keeps the last two minutes of what Spaghetti has played, so that something good heard while
-turning knobs is not lost when the next render takes its place.</p>
+turning controls is not lost when the next render takes its place.</p>
 <figure><img src="manual/capture.png" alt="The Capture box with a part picked"></figure>
 <table>
   <tr><td>Pick a part</td><td>Drag across the waveform. Click the picked part, or right click, to let it go.</td></tr>
@@ -185,11 +191,11 @@ patch, <b>More</b> shows them and <b>Less</b> hides them.</p>
 </table>
 
 <h2>10. Rendering</h2>
-<p><b>Render</b> makes the result, and only redoes what you changed. The dot on a module is green when it is rendered,
+<p><b>Render</b> makes the result, and only redoes what you changed. The waveset processes would cut exact silence from the start and end of a sound; Spaghetti keeps it in place around what they make. The dot on a module is green when it is rendered,
 amber when it needs rendering and blue while it works, with the seconds counted on the module.</p>
 <table>
   <tr><td>Hear a module</td><td>Double-click it, or press <b>Listen here</b>, or <b>Hear module</b> in the top row.</td></tr>
-  <tr><td>Auto</td><td>Renders and plays again shortly after you change something that leads to Output. What you are hearing is not stopped: the new render takes over from it. While renders are quick (under a second and a half) they follow a knob or an envelope point as you drag; slower ones start when you let go.</td></tr>
+  <tr><td>Auto</td><td>Renders and plays again shortly after you change something that leads to Output. What you are hearing is not stopped: the new render takes over from it. While renders are quick (under a second and a half) they follow a control or an envelope point as you drag; slower ones start when you let go.</td></tr>
   <tr><td>Play mode</td><td>Where a new render starts from when you have edited an envelope: see chapter 11.</td></tr>
   <tr><td>Max time</td><td>How long one module may take before it is stopped: 30 s, 2 min, 10 min (the usual), 30 min, or no limit.</td></tr>
   <tr><td>Stop</td><td>Ends a render at any moment.</td></tr>
@@ -204,7 +210,7 @@ process that can move.</p>
 <table>
   <tr><td>Points</td><td>Click to add one, drag to move it, right click to remove it.</td></tr>
   <tr><td>Curves</td><td><b>Right-drag the line</b> between two points to bend it. A right click on it, without dragging, makes it straight again.</td></tr>
-  <tr><td>Shapes</td><td><b>Rise, Fall, Arch</b> and <b>Random</b> give a shape to start from; <b>Clear</b> returns to the plain knob.</td></tr>
+  <tr><td>Shapes</td><td><b>Rise, Fall, Arch</b> and <b>Random</b> give a shape to start from; <b>Clear</b> returns to the plain control.</td></tr>
   <tr><td>Zoom</td><td>The wheel zooms the graph under the pointer in on the time there, up to 64 times. <b>Shift+wheel</b> moves along. A bar under the graph shows which part you see.</td></tr>
   <tr><td>Fine moves</td><td>Hold <b>Shift</b> while dragging a point: it goes an eighth as far as the mouse.</td></tr>
   <tr><td>Play mode &#9662;</td><td>What the sound does while you hold a point: <b>Keep playing</b>; <b>Stop, then start again</b> (the usual); <b>Stop, then carry on from the same spot</b>; or <b>Stop, then play from the edit</b>. With <b>Auto</b> on, playback never stops: the choice only sets where the new render starts from.</td></tr>
@@ -226,7 +232,7 @@ process that can move.</p>
   <tr><td>Free</td><td>Your own speed, in cycles or steps a second.</td></tr>
   <tr><td>Sync</td><td>1/1 to 1/32, straight, dotted or triplet, at your DAW's tempo. The transport does not have to run.</td></tr>
   <tr><td>start at</td><td>Where in its cycle it begins.</td></tr>
-  <tr><td>amount</td><td>How far each setting swings around the knob's value.</td></tr>
+  <tr><td>amount</td><td>How far each setting swings around the control's value.</td></tr>
   <tr><td>Disconnect</td><td>Right click the cable, or press <b>x</b> on the right.</td></tr>
 </table>
 <p>One LFO can move many settings; each setting takes one LFO. An envelope on that setting waits while the LFO is
@@ -239,7 +245,7 @@ patch and is heard after <b>Render</b>.</p>
   <tr><td>Open plugin</td><td>Shows the plugin's own window.</td></tr>
   <tr><td>tail s</td><td>Extra seconds for echoes and reverb to ring out.</td></tr>
   <tr><td>mix</td><td>Blend of the effect and the dry sound.</td></tr>
-  <tr><td>Add setting..., Add by turning</td><td>Put up to 8 of the plugin's knobs on the module, where envelopes and LFOs can move them. Pick from a list, or turn the knob in the plugin's window.</td></tr>
+  <tr><td>Add setting..., Add by turning</td><td>Put up to 8 of the plugin's controls on the module, where envelopes and LFOs can move them. Pick from a list, or turn the control in the plugin's window.</td></tr>
 </table>
 <p>A project that uses one of your plugins needs that plugin installed.</p>
 
@@ -278,8 +284,8 @@ an item from Reaper. These menus stand in for the DAW:</p>
   <tr><td>Ctrl+Z, Ctrl+Y</td><td>Undo, redo</td></tr>
   <tr><td>Ctrl+S</td><td>Save the patch</td></tr>
   <tr><td>Wheel</td><td>Zooms the patch; scrolls the process list and the settings of several modules; steps a setting; zooms an envelope</td></tr>
-  <tr><td>Shift</td><td>Steps a knob while dragging; moves an envelope point finely; with the wheel, moves along a zoomed envelope</td></tr>
-  <tr><td>Right click</td><td>Cuts a cable, resets a knob, removes an envelope point, marks a favourite, clears a picked part</td></tr>
+  <tr><td>Shift</td><td>Steps a control while dragging; moves an envelope point finely; with the wheel, moves along a zoomed envelope</td></tr>
+  <tr><td>Right click</td><td>Cuts a cable, resets a control, removes an envelope point, marks a favourite, clears a picked part</td></tr>
 </table>
 
 <h2>17. If something goes wrong</h2>

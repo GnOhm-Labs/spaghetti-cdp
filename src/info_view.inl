@@ -77,8 +77,8 @@
             L"Plays its inputs one after another.",
             L"Sends the left and right channels out separately.",
             L"Your own words on the canvas. It does nothing to the sound.",
-            L"Moves knobs up and down as the sound goes. Drag from its diamond to a knob's.",
-            L"Moves knobs in steps that you draw. Drag from its diamond to a knob's."};
+            L"Moves controls up and down as the sound goes. Drag from its diamond to a control's.",
+            L"Moves controls in steps that you draw. Drag from its diamond to a control's."};
         if (tip < 0) return boxes[-2 - tip];
         std::wstring s = kAbout[tip].text;
         const Kind kind = procs()[tip].kind;

@@ -14,12 +14,15 @@
 - With Auto on, a new render takes over from the one playing without a break, and quick renders follow a drag.
 - Inputs are green rings and outputs red rings; the ring a dragged cable would go into swells; cables are dimmed and
   light up under the pointer.
-- Knobs and the start and end markers drag smoothly, and all of a module's settings are on the right.
+- Controls and the start and end markers drag smoothly, and all of a module's settings are on the right.
 - The process list is framed, has a scroll bar and marks favourites with a star.
 - A module counts the seconds while it renders.
 - A new manual.
 - Sounds A and B and the Capture box can each be hidden to give the patch more room.
 - In Reaper, Import selected item sits beside Load, with a box saying what it does.
+- Stereo sounds are drawn as two waveforms, mono sounds as one.
+- The waveset processes keep the silence at the start and end of a sound.
+- Loading a sound that starts with silence asks whether to leave it out.
 
 ## 0.1.5 and before
 

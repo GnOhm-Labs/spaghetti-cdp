@@ -262,6 +262,36 @@ class Editor : public Steinberg::CPluginView {
         host_.dirty();
     }
 
+    // a file the user picked or dropped: silence at its start is offered to be left out
+    void loadByUser(int slot, const std::wstring &file) {
+        const auto was = model_.whole(slot);
+        load(slot, file);
+        if (model_.whole(slot) != was) offerStrip(slot);
+    }
+    // the share of the sound before anything is heard in it, if that is worth asking about; else 0
+    float silentStart(int slot) {
+        const auto s = model_.whole(slot);
+        if (!s) return 0;
+        size_t lead = 0;
+        for (const size_t n = s->frames(); lead < n; lead++) {
+            bool heard = false;
+            for (auto &ch : s->ch) heard = heard || std::fabs(ch[lead]) > 0.001f;
+            if (heard) break;
+        }
+        return lead < s->frames() && lead >= (size_t)(s->rate / 20) ? (float)lead / s->frames() : 0;
+    }
+    void offerStrip(int slot) { // only the start marker moves: the sound stays whole, and a right click brings it back
+        const float from = silentStart(slot);
+        if (from <= 0) return;
+        wchar_t ask[320];
+        swprintf(ask, 320, L"This sound starts with %.2f seconds of silence, which can make some processes fail.\n\n"
+                           L"Leave the silence out? Right click the picture to get it back.",
+                 from * model_.whole(slot)->seconds());
+        if (MessageBoxW(patchWin_ ? patchWin_ : window_, ask, L"Spaghetti CDP", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+        model_.setCut(slot, from, 1);
+        host_.dirty();
+    }
+
     // shows a group, scrolled so that the chosen process is in sight if it belongs there
     void group(const char *g) {
         group_ = g;
@@ -568,7 +598,7 @@ class Editor : public Steinberg::CPluginView {
             for (const Model::Editing &e : model_.editing)
                 if (e.link == link) {
                     model_.learning = link;
-                    model_.say("Turn a knob in the plugin's window and it appears here. Press again when done.");
+                    model_.say("Turn a control in the plugin's window and it appears here. Press again when done.");
                 }
         }
         repaint();
@@ -663,7 +693,11 @@ class Editor : public Steinberg::CPluginView {
         AppendMenuW(menu, MF_STRING, 1, L"Into Sound A");
         AppendMenuW(menu, MF_STRING, 2, L"Into Sound B");
         const int picked = popUp(menu);
-        if (picked) importItem(picked == 1 ? kA : kB);
+        if (!picked) return;
+        const int slot = picked == 1 ? kA : kB;
+        const auto was = model_.whole(slot);
+        importItem(slot);
+        if (model_.whole(slot) != was) offerStrip(slot);
     }
 
     int popUp(HMENU menu) {
@@ -1142,15 +1176,17 @@ class Editor : public Steinberg::CPluginView {
         std::weak_ptr<const Sound> of;
         int width;
         std::vector<float> at;
+        int ch = -1;
     };
     std::vector<Peaks> peaks_;
 
-    const std::vector<float> &peaksOf(const std::shared_ptr<const Sound> &s, int w) {
+    // ch -1: the channels together. The loudest of all of them is 1, so they keep their balance
+    const std::vector<float> &peaksOf(const std::shared_ptr<const Sound> &s, int w, int ch = -1) {
         for (size_t i = peaks_.size(); i-- > 0;) {
             if (peaks_[i].of.expired()) peaks_.erase(peaks_.begin() + i);
         }
         for (Peaks &p : peaks_)
-            if (p.width == w && p.of.lock() == s) return p.at;
+            if (p.width == w && p.ch == ch && p.of.lock() == s) return p.at;
         if (peaks_.size() > 200) peaks_.erase(peaks_.begin());
         float top = 0.01f;
         std::vector<float> at(w, 0.f);
@@ -1159,11 +1195,13 @@ class Editor : public Steinberg::CPluginView {
             const size_t from = n * i / w, to = std::max(from + 1, n * (i + 1) / w);
             const size_t step = std::max<size_t>(1, (to - from) / 200);
             for (size_t k = from; k < to && k < n; k += step)
-                for (auto &ch : s->ch) at[i] = std::max(at[i], std::fabs(ch[k]));
-            top = std::max(top, at[i]);
+                for (size_t c = 0; c < s->ch.size(); c++) {
+                    top = std::max(top, std::fabs(s->ch[c][k]));
+                    if (ch < 0 || (int)c == ch) at[i] = std::max(at[i], std::fabs(s->ch[c][k]));
+                }
         }
         for (float &v : at) v /= top;
-        peaks_.push_back({s, w, std::move(at)});
+        peaks_.push_back({s, w, std::move(at), ch});
         return peaks_.back().at;
     }
 
@@ -1171,15 +1209,23 @@ class Editor : public Steinberg::CPluginView {
         Gdiplus::SolidBrush back(panel()), ink_(accent());
         g.FillRectangle(&back, x, y, w, h);
         if (!s || w <= 0) return;
-        const std::vector<float> &at = peaksOf(s, w);
-        std::vector<Gdiplus::RectF> bars(w);
-        for (int i = 0; i < w; i++) {
-            const float half = at[i] * (h / 2 - 2);
-            bars[i] = Gdiplus::RectF((float)(x + i), y + h / 2 - half - 0.5f, 1.f, 2 * half + 1);
-        }
         const Gdiplus::SmoothingMode was = g.GetSmoothingMode();
         g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
-        g.FillRectangles(&ink_, bars.data(), w);
+        const int lanes = s->ch.size() > 1 && h >= 24 ? 2 : 1; // stereo: left above right
+        for (int lane = 0; lane < lanes; lane++) {
+            const std::vector<float> &at = peaksOf(s, w, lanes > 1 ? lane : -1);
+            const int top = y + lane * h / lanes, tall = h / lanes;
+            std::vector<Gdiplus::RectF> bars(w);
+            for (int i = 0; i < w; i++) {
+                const float half = at[i] * (tall / 2 - (lanes > 1 ? 1 : 2));
+                bars[i] = Gdiplus::RectF((float)(x + i), top + tall / 2 - half - 0.5f, 1.f, 2 * half + 1);
+            }
+            g.FillRectangles(&ink_, bars.data(), w);
+        }
+        if (lanes > 1) {
+            Gdiplus::SolidBrush between(theme::color(theme::edge));
+            g.FillRectangle(&between, x, y + h / 2, w, 1);
+        }
         g.SetSmoothingMode(was);
     }
 
@@ -1416,7 +1462,7 @@ class Editor : public Steinberg::CPluginView {
         }
 
         text(g, L"MIDI notes play the result (A until there is one). Note 60 (C4 in Reaper) is the original pitch.", 320, 654, 760, 20, 12, dim());
-        text(g, L"Drag knobs up or down. Shift: fine. Right click: reset. Wheel: one step. Envelopes: draw how knobs move. Drop a WAV on A or B.", 320, 674, 760, 20, 12, dim());
+        text(g, L"Drag controls up or down. Shift: fine. Right click: reset. Wheel: one step. Envelopes: draw how controls move. Drop a WAV on A or B.", 320, 674, 760, 20, 12, dim());
         text(g, split ? L"Parallel: 1-4 and 5-8 both start from A, then mix. An empty row is A untouched. B:5-8 takes B from that row."
                    : L"Chain: the sound runs from 1 to 8. Click a place, then pick its process. < > move it, x empties it.", 320, 694, 760, 20, 12, dim());
         text(g, L"Runs the Composers Desktop Project programs (LGPL 2.1). Processes after CDP.sc by Bjarni Gunnarsson. Unofficial.",
@@ -1675,7 +1721,7 @@ class Editor : public Steinberg::CPluginView {
             wchar_t file[MAX_PATH] = L"";
             POINT at = {};
             DragQueryPoint(drop, &at);
-            if (DragQueryFileW(drop, 0, file, MAX_PATH)) e->load(at.y >= 104 && at.y < 196 ? kB : kA, file);
+            if (DragQueryFileW(drop, 0, file, MAX_PATH)) e->loadByUser(at.y >= 104 && at.y < 196 ? kB : kA, file);
             DragFinish(drop);
             e->repaint();
             return 0;
