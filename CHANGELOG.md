@@ -22,7 +22,7 @@
 - In Reaper, Import selected item sits beside Load, with a box saying what it does.
 - Stereo sounds are drawn as two waveforms, mono sounds as one.
 - The waveset processes keep the silence at the start and end of a sound.
-- Loading a sound that starts with silence asks whether to leave it out.
+- Loading a sound with silence at its start or end asks whether to leave it out.
 
 ## 0.1.5 and before
 

@@ -262,33 +262,42 @@ class Editor : public Steinberg::CPluginView {
         host_.dirty();
     }
 
-    // a file the user picked or dropped: silence at its start is offered to be left out
+    // a file the user picked or dropped: silence at its ends is offered to be left out
     void loadByUser(int slot, const std::wstring &file) {
         const auto was = model_.whole(slot);
         load(slot, file);
         if (model_.whole(slot) != was) offerStrip(slot);
     }
-    // the share of the sound before anything is heard in it, if that is worth asking about; else 0
-    float silentStart(int slot) {
+    // the shares of the sound where it is first and last heard, if a silent end is worth asking about
+    bool silentEnds(int slot, float &from, float &to) {
+        from = 0, to = 1;
         const auto s = model_.whole(slot);
-        if (!s) return 0;
-        size_t lead = 0;
-        for (const size_t n = s->frames(); lead < n; lead++) {
-            bool heard = false;
-            for (auto &ch : s->ch) heard = heard || std::fabs(ch[lead]) > 0.001f;
-            if (heard) break;
-        }
-        return lead < s->frames() && lead >= (size_t)(s->rate / 20) ? (float)lead / s->frames() : 0;
+        if (!s) return false;
+        const size_t n = s->frames(), least = (size_t)(s->rate / 20);
+        auto heard = [&](size_t i) {
+            for (auto &ch : s->ch)
+                if (std::fabs(ch[i]) > 0.001f) return true;
+            return false;
+        };
+        size_t lead = 0, trail = 0;
+        while (lead < n && !heard(lead)) lead++;
+        if (lead == n) return false; // nothing but silence: there is nothing to keep
+        while (!heard(n - 1 - trail)) trail++;
+        if (lead >= least) from = (float)lead / n;
+        if (trail >= least) to = (float)(n - trail) / n;
+        return from > 0 || to < 1;
     }
-    void offerStrip(int slot) { // only the start marker moves: the sound stays whole, and a right click brings it back
-        const float from = silentStart(slot);
-        if (from <= 0) return;
-        wchar_t ask[320];
-        swprintf(ask, 320, L"This sound starts with %.2f seconds of silence, which can make some processes fail.\n\n"
-                           L"Leave the silence out? Right click the picture to get it back.",
-                 from * model_.whole(slot)->seconds());
+    void offerStrip(int slot) { // only the markers move: the sound stays whole, and a right click brings it back
+        float from, to;
+        if (!silentEnds(slot, from, to)) return;
+        const double seconds = model_.whole(slot)->seconds();
+        wchar_t found[120], ask[400];
+        if (from > 0 && to < 1) swprintf(found, 120, L"%.2f seconds of silence at the start and %.2f at the end", from * seconds, (1 - to) * seconds);
+        else swprintf(found, 120, L"%.2f seconds of silence at the %ls", (from > 0 ? from : 1 - to) * seconds, from > 0 ? L"start" : L"end");
+        swprintf(ask, 400, L"This sound has %ls, which can make some processes fail.\n\n"
+                           L"Leave the silence out? Right click the picture to get it back.", found);
         if (MessageBoxW(patchWin_ ? patchWin_ : window_, ask, L"Spaghetti CDP", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
-        model_.setCut(slot, from, 1);
+        model_.setCut(slot, from, to);
         host_.dirty();
     }
 
