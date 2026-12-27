@@ -19,6 +19,7 @@
 - A module counts the seconds while it renders.
 - A new manual.
 - Sounds A and B and the Capture box can each be hidden to give the patch more room.
+- In Reaper, Import selected item sits beside Load, with a box saying what it does.
 
 ## 0.1.5 and before
 
