@@ -160,9 +160,24 @@ int main(int argc, char **argv) {
         patchPicture(*v, nullptr, 1920, 1000);
         const POINT top = v->patchBoxTop(t);
         v->patchDown(top.x, top.y, false, false), v->patchUp(top.x, top.y);
+        m.prepare(48000);
         m.renderPatch(), wait(m);
+        { // something in the capture, with a part picked
+            std::vector<float> l(48000), r(48000);
+            for (int slot : {(int)kA, (int)kOut, (int)kB, (int)kOut}) {
+                m.audition(slot);
+                for (int i = 0; i < 3; i++) m.process(nullptr, nullptr, l.data(), r.data(), 48000);
+                m.silence();
+            }
+        }
         patchPicture(*v, nullptr, 1920, 1000);
         v->patchKey('F', false);
+        patchPicture(*v, nullptr, 1920, 1000);
+        {
+            POINT from = {}, to = {};
+            v->capturePoint(0.34f, from), v->capturePoint(0.52f, to);
+            v->patchDown(from.x, from.y, false, false), v->patchMove(to.x, to.y, false), v->patchUp(to.x, to.y);
+        }
         patchPicture(*v, (out + "patch.bmp").c_str(), 1920, 1000);
         v->openEnvelope(t, -1);
         envelopePicture(*v, 0, (out + "env.bmp").c_str());
@@ -209,6 +224,17 @@ int main(int argc, char **argv) {
         m.renderPatch(), wait(m);
         patchPicture(*v, nullptr, 1500, 900);
         patchPicture(*v, (out + "lfo.bmp").c_str(), 1500, 900);
+    }
+    { // several modules chosen: their settings side by side on the right
+        scene(p, v);
+        Model &m = p->model();
+        const unsigned r = m.addNode(nProcess, find("Repeat"), 20, 80), t = m.addNode(nProcess, find("Time stretch"), 230, 80);
+        const unsigned e = m.addNode(nProcess, find("Echo"), 440, 80);
+        m.patch.connect(r, 0, t, 0), m.patch.connect(t, 0, e, 0);
+        v->openPatch();
+        v->chooseBoxes({r, t, e});
+        patchPicture(*v, nullptr, 1500, 900);
+        patchPicture(*v, (out + "multi.bmp").c_str(), 1500, 900);
     }
     theme::choose(before);
     printf("done\n");

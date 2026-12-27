@@ -5,36 +5,73 @@
 <style>
   @page{size:A4;margin:16mm 15mm}
   body{font:10.5pt/1.5 "Segoe UI",sans-serif;color:#1d2022;background:#fff;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  h1{font-size:30pt;margin:0;color:#2f7d68}
+  h1{font-size:32pt;margin:0;color:#2f7d68}
   h2{font-size:15pt;margin:22px 0 8px;border-bottom:2px solid #78c4aa;padding-bottom:3px;break-after:avoid}
   h3{font-size:11.5pt;margin:14px 0 4px;break-after:avoid}
-  p{margin:6px 0} ol,ul{margin:6px 0;padding-left:20px}
+  p{margin:6px 0} ol,ul{margin:6px 0;padding-left:20px} li{margin:2px 0}
   table{border-collapse:collapse;width:100%;margin:6px 0} tr{break-inside:avoid}
   td{border-bottom:1px solid #ddd;padding:4px 10px 4px 0;vertical-align:top}
   td:first-child{width:27%;font-weight:600}
   figure{margin:12px 0;break-inside:avoid;text-align:center} img{max-width:100%}
   figcaption{font-size:9pt;color:#666;margin-top:3px}
   .page{break-before:page} .sub{font-size:12pt;color:#555;margin:0 0 14px}
+  .toc{columns:2;margin-top:4px}
+  .new{background:#eef8f4;border:1px solid #bfe3d6;border-radius:6px;padding:8px 14px}
 </style>
 
 <h1>Spaghetti CDP</h1>
 <p class="sub">Manual, version 0.1.6</p>
 
-<p>Spaghetti CDP brings the sound tools of the Composers Desktop Project into your DAW, as a VST3 for 64-bit Windows,
-and as a program that runs on its own.
-You give it a sound, send it through processes, press <b>Render</b>, and it writes a new sound. It does not process
-your track live.</p>
+<p>Spaghetti CDP puts the sound tools of the Composers Desktop Project (CDP) into a patcher. You load a sound, place
+processes on a canvas, pull cables between them and press <b>Render</b>, and it writes a new sound. It comes as a VST3
+for 64-bit Windows and as a program of its own.</p>
+<p>It is <b>not</b> a live effect: CDP's programs read a whole sound and write a new one. With <b>Auto</b> switched on and
+a short sound it can still feel close to playing.</p>
+<figure><img src="manual/patch.png" alt="The Spaghetti CDP window"></figure>
 
 <h2>Contents</h2>
-<ol>
-  <li>A first sound</li><li>The window</li><li>Sounds A and B</li><li>Choosing processes</li><li>Modules and cables</li>
-  <li>Settings and envelopes</li><li>LFOs</li><li>Your own VST3 effects</li><li>Playing and keeping the result</li>
-  <li>Keys and mouse</li><li>If something goes wrong</li><li>Without a DAW</li>
+<ol class="toc">
+  <li>What is new</li><li>Installing</li><li>A first sound</li><li>The window</li><li>Sounds A and B</li><li>Capture</li>
+  <li>Choosing processes</li><li>Modules and cables</li><li>Settings</li><li>Rendering</li><li>Envelopes</li><li>LFOs</li>
+  <li>Your own VST3 effects</li><li>Playing and keeping the result</li><li>Without a DAW</li><li>Keys and mouse</li>
+  <li>If something goes wrong</li><li>Credits</li>
 </ol>
 
-<h2>1. A first sound</h2>
+<h2 class="page">1. What is new</h2>
+<div class="new">
+<h3>Capture</h3>
+<ul><li>A rolling copy of the last two minutes you heard. Drag across it, then drag the picked part to a track, save it, or
+send it to Sound A.</li></ul>
+<h3>Envelopes</h3>
+<ul><li>The mouse wheel zooms the graph under the pointer; Shift+wheel moves along it.</li>
+<li>Shift while dragging a point moves it finely.</li></ul>
+<h3>Rendering</h3>
+<ul><li>With <b>Auto</b> on, the sound is no longer stopped while you change things: the new render takes over from it.</li>
+<li>Quick renders follow a knob or an envelope point as you drag.</li>
+<li>A module counts the seconds while it renders.</li></ul>
+<h3>Patching and settings</h3>
+<ul><li>Inputs are green rings and outputs red rings. The ring a dragged cable would go into swells.</li>
+<li>Cables rest dimmed; the one under the pointer lights up.</li>
+<li>With several modules chosen, all their settings show on the right, with <b>Random</b> for all or for one.</li>
+<li>Knobs and the start and end markers drag smoothly; every setting of a module is on the right.</li>
+<li>The process list is framed, has a scroll bar, and marks favourites with a star.</li></ul>
+<h3>Installer</h3>
+<ul><li>Choose the VST3, the standalone program, or both, and where they go.</li></ul>
+</div>
+
+<h2>2. Installing</h2>
+<p>Close your DAW and run <b>Spaghetti-CDP-Setup</b>. It is not code-signed, so Windows may warn that the publisher is
+unknown: choose <b>More info</b>, then <b>Run anyway</b>, if you trust where you got it from.</p>
+<table>
+  <tr><td>VST3 plugin</td><td>Goes into C:\Program Files\Common Files\VST3, where nearly all DAWs look. You can pick another folder; your DAW then has to scan that one.</td></tr>
+  <tr><td>Standalone program</td><td>Goes into C:\Program Files\Spaghetti CDP, or a folder you pick, with a Start menu shortcut.</td></tr>
+  <tr><td>Manual and licences</td><td>With the standalone program in its folder; with the VST3 alone, inside the plugin's folder.</td></tr>
+  <tr><td>Removing it</td><td>Windows' <b>Installed apps</b>, Spaghetti CDP, Uninstall.</td></tr>
+</table>
+
+<h2>3. A first sound</h2>
 <ol>
-  <li>Add <b>Spaghetti CDP</b> to a track as an effect.</li>
+  <li>Add <b>Spaghetti CDP</b> to a track as an effect, or start the program.</li>
   <li>Drop a WAV file on the window, or press <b>Load...</b> under A.</li>
   <li>Click a group on the left, then double-click a process. It appears as a module.</li>
   <li>Drag a cable from the <b>Sound A</b> module to the new module, and from the new module to <b>Output</b>.</li>
@@ -43,106 +80,135 @@ your track live.</p>
   <li>Drag the waveform at the bottom onto your timeline.</li>
 </ol>
 
-<h2 class="page">2. The window</h2>
-<figure><img src="manual/patch.png" alt="The Spaghetti CDP window"></figure>
+<h2>4. The window</h2>
 <table>
   <tr><td>Top row</td><td>New, Save, Save as, Load; Render, Auto, Play mode, Loop, Hear module; Undo, Redo; the patch's name; and in Reaper Import selected item. The standalone has its BPM box after Redo.</td></tr>
-  <tr><td>Under it</td><td>The pictures of sounds A and B.</td></tr>
-  <tr><td>Left</td><td>The search box, the groups of processes, and the list of other modules.</td></tr>
-  <tr><td>Middle</td><td>Your patch: modules joined by cables. The small map shows the whole of it; click the map to go there. <b>Tidy</b> and <b>Fit</b> are in its top right corner.</td></tr>
-  <tr><td>Right</td><td>The chosen module. The arrow at the top folds this part away.</td></tr>
+  <tr><td>Under it</td><td>Sounds A and B, and below them the Capture box.</td></tr>
+  <tr><td>Left</td><td>The search box, the groups of processes, and the other modules.</td></tr>
+  <tr><td>Middle</td><td>Your patch. The small map shows the whole of it; click the map to go there. <b>Tidy</b> and <b>Fit</b> are in its top right corner.</td></tr>
+  <tr><td>Right</td><td>The chosen module or modules. The arrow at the top folds this part away.</td></tr>
   <tr><td>Bottom</td><td>The result and the playing controls. The line at the bottom left tells you what happened.</td></tr>
 </table>
-<p>At the top right are <b>Render folder:</b>, <b>Max time</b>, <b>Info</b>, <b>Manual</b> (these pages), <b>Theme:</b> and <b>Report a problem</b>. In a window too narrow for them they sit along the bottom instead. Drag the corner of the plugin window to make it larger or smaller.</p>
+<p>At the top right, or along the bottom in a narrow window, are <b>Render folder:</b>, <b>Max time</b>, <b>Info</b>,
+<b>Manual</b> (these pages), <b>Theme:</b> and <b>Report a problem</b>. Drag the corner of the window to resize it.</p>
 <p>Rest the pointer on a process or a module and a card says what it does. <b>Info</b> turns the cards off and on.</p>
 <figure><img src="manual/card.png" alt="An info card" style="width:52%"></figure>
 
-<h2>3. Sounds A and B</h2>
+<h2>5. Sounds A and B</h2>
 <p><b>A</b> is the sound you work on. <b>B</b> is a second sound, for processes that need two, such as vocoding and
 morphing. A and B must have the same sample rate.</p>
 <table>
   <tr><td>Load a file</td><td><b>Load...</b> under the picture, or drop a WAV file on it.</td></tr>
-  <tr><td>Record</td><td><b>Record</b> under A takes up to 60 seconds of what plays on the track.</td></tr>
-  <tr><td>From Reaper</td><td>Select an item in the arrange window, press <b>Import selected item</b> and choose <b>Into Sound A</b> or <b>Into Sound B</b>. You get the part the item shows, up to 10 minutes. With several items selected the first one is taken. Render MIDI items to audio first.</td></tr>
+  <tr><td>Record</td><td><b>Record</b> under A takes up to 60 seconds of what plays on the track, or of the standalone's input.</td></tr>
+  <tr><td>From Reaper</td><td>Select an item in the arrange window, press <b>Import selected item</b> and choose <b>Into Sound A</b> or <b>Into Sound B</b>. You get the part the item shows, up to 10 minutes. With several items selected the first is taken. Render MIDI items to audio first.</td></tr>
   <tr><td>Use a part</td><td>Drag across a picture to use only that part. Move the markers to adjust it. Right click for the whole sound again.</td></tr>
   <tr><td>Listen, remove</td><td><b>Play</b> and <b>Stop</b> under each picture; <b>Clear</b> empties B.</td></tr>
 </table>
 
-<h2>4. Choosing processes</h2>
+<h2>6. Capture</h2>
+<p>The box under A and B keeps the last two minutes of what Spaghetti has played, so that something good heard while
+turning knobs is not lost when the next render takes its place.</p>
+<figure><img src="manual/capture.png" alt="The Capture box with a part picked"></figure>
+<table>
+  <tr><td>Pick a part</td><td>Drag across the waveform. Click the picked part, or right click, to let it go.</td></tr>
+  <tr><td>Drag it out</td><td>Drag the picked part onto a track.</td></tr>
+  <tr><td>Play, Stop</td><td>Listen to the picked part. With nothing picked, all of it.</td></tr>
+  <tr><td>Save WAV..., To Sound A</td><td>Keep the part as a file, or make it the new sound A.</td></tr>
+  <tr><td>Pause, Clear</td><td>Stop keeping what you play for now, or empty the box.</td></tr>
+  <tr><td>Hide, Show</td><td>Fold the box away to give the patch more room.</td></tr>
+</table>
+<p>Silence between plays is left out, the track's own sound is not kept, and playing a captured part does not record it
+again. The capture is not saved with the project.</p>
+
+<h2>7. Choosing processes</h2>
 <p>There are 459 processes, in groups such as Waveset, Extend, Grain, Filter, Pitch and Spectral.</p>
 <table>
   <tr><td>Scroll a group</td><td>Mouse wheel over the list, or drag the bar at its right side.</td></tr>
   <tr><td>Search</td><td>Type part of a name in the search box. Enter adds the first one found.</td></tr>
   <tr><td>Read about one</td><td>Click it once. The right side says what it does, lists its settings and marks those that can be moved.</td></tr>
-  <tr><td>Keep a favourite</td><td>Right click it. It gets a small star, and is then also in the <b>Favourites</b> group.</td></tr>
+  <tr><td>Keep a favourite</td><td>Right click it. It gets a star, and is then also in the <b>Favourites</b> group.</td></tr>
 </table>
 
-<h2>5. Modules and cables</h2>
+<h2>8. Modules and cables</h2>
 <table>
-  <tr><td>Add a module</td><td>Double-click or drag it from the list. With a module chosen, a double-click puts the new one after it. Or double-click an empty spot, type a name and press Enter.</td></tr>
+  <tr><td>Add a module</td><td>Double-click it in the list, or drag it onto the canvas. With a module chosen, a double-click puts the new one after it. Or double-click an empty spot, type a name and press Enter.</td></tr>
   <tr><td>Put one in between</td><td>Drag it onto a cable.</td></tr>
-  <tr><td>Connect</td><td>Drag between two sockets, starting at either end. Inputs are the green rings on the left of a module, outputs the red rings on the right. Rest the pointer on a cable to light it and follow where it goes. Both take as many cables as you like, and sounds going into one input are added together. Cables cannot make a loop.</td></tr>
+  <tr><td>Connect</td><td>Drag between two rings, starting at either end. <b>Green</b> rings on the left of a module take sound in, <b>red</b> rings on the right give it out. The ring that would take the cable swells.</td></tr>
+  <tr><td>Follow a cable</td><td>Rest the pointer on it and it lights up.</td></tr>
+  <tr><td>Many cables</td><td>Both ends take as many as you like, and sounds going into one input are added together. Cables cannot make a loop.</td></tr>
   <tr><td>Cut a cable</td><td>Right click it.</td></tr>
-  <tr><td>Choose several</td><td>Drag a frame around them, starting on empty space. Drag one to move them all. The right side then shows every chosen module's settings, each in its own frame: <b>Random</b> at the top throws all of them, the one in a frame only that module's. The wheel scrolls the list there.</td></tr>
+  <tr><td>Choose several</td><td>Drag a frame around them, starting on empty space. Drag one of them to move them all.</td></tr>
   <tr><td>Move around</td><td>Drag empty space with the right button. The wheel zooms. <b>Fit</b> shows everything, <b>Tidy</b> lines the modules up.</td></tr>
-  <tr><td>Listen at a point</td><td>Double-click a module, or press <b>Listen here</b> or <b>Hear module</b>.</td></tr>
   <tr><td>Bypass, Copy, Delete</td><td>On the right. Deleting a module in the middle of a line joins the line again.</td></tr>
-  <tr><td>Save, Load</td><td>A patch saved as <b>Default</b> is what a new one opens with. Click the patch's name in the top row to switch between your saved patches (Documents\Spaghetti CDP\Patches). Keep a patch in a file: the modules, not the sounds. A patch file can also be dropped on the window.</td></tr>
+  <tr><td>Save, Load</td><td>A patch saved as <b>Default</b> is what a new one opens with. Click the patch's name in the top row to switch between your saved patches (Documents\Spaghetti CDP\Patches). A patch file holds the modules, not the sounds, and can be dropped on the window.</td></tr>
 </table>
 <h3>The other modules</h3>
 <table>
   <tr><td>Sound A, Sound B</td><td>Bring the two sounds into the patch.</td></tr>
-  <tr><td>Output</td><td>What reaches it is your result. While it plays, the two bars show how loud the left and right sides are; they change colour at full level. The fader beside them is the same setting as <b>level</b> at the bottom: drag it, or double-click or right-click it to put it back.</td></tr>
+  <tr><td>Output</td><td>What reaches it is your result. While it plays, two bars show how loud the left and right sides are; they change colour at full level. The fader beside them is the same as <b>level</b> at the bottom.</td></tr>
   <tr><td>Mix</td><td>Adds its inputs, each at the level you set on the module.</td></tr>
   <tr><td>Join</td><td>Plays its inputs one after another.</td></tr>
   <tr><td>Split</td><td>Sends left and right out separately.</td></tr>
   <tr><td>Note</td><td>Your own words on the patch.</td></tr>
-  <tr><td>LFO, Step LFO</td><td>Move knobs. See chapter 7.</td></tr>
-  <tr><td>VST3 effect</td><td>One of your own plugins. See chapter 8.</td></tr>
+  <tr><td>LFO, Step LFO</td><td>Move settings. See chapter 12.</td></tr>
+  <tr><td>VST3 effect</td><td>One of your own plugins. See chapter 13.</td></tr>
 </table>
-<p>The dot on a module is green when it is rendered, amber when it needs rendering and blue while it works, with the seconds counted on the module.
-<b>Render</b> only redoes what you changed.</p>
 
-<h2>6. Settings and envelopes</h2>
-<p>The settings of the chosen module are on the right. The small arrow on a module opens them on the module as well.</p>
+<h2>9. Settings</h2>
+<p>The settings of the chosen module are on the right. The small arrow on a module opens them on the module too.</p>
 <table>
-  <tr><td>Drag up or down</td><td>Change the value. Drag slowly for fine changes, or fast to travel. With Shift it goes one step of the number at a time.</td></tr><tr><td>Double-click</td><td>Type the value.</td></tr>
+  <tr><td>Drag up or down</td><td>Change the value: slowly for fine changes, fast to travel. With Shift, one step of the number at a time.</td></tr>
+  <tr><td>Double-click</td><td>Type the value.</td></tr>
   <tr><td>Mouse wheel</td><td>One step (on the right-hand side).</td></tr>
   <tr><td>Right click</td><td>Back to the default.</td></tr>
   <tr><td>Random</td><td>Random settings.</td></tr>
   <tr><td>Again</td><td>Render the module once more. Useful for processes that use chance.</td></tr>
 </table>
-<h3>More settings</h3>
+<h3>Several modules at once</h3>
+<p>With several modules chosen, the right side shows the settings of each, in its own frame. <b>Random</b> at the top
+throws all of them, the one in a frame only that module's, and one <b>Undo</b> brings them back. When they do not all fit,
+the wheel scrolls the list there.</p>
+<figure><img src="manual/multi.png" alt="The settings of three chosen modules" style="width:42%"></figure>
+<h3>Optional settings</h3>
 <p>Most processes have optional settings of CDP's own, such as <b>skip cycles</b> on Repeat, <b>seed</b> on the
-processes that use chance, or <b>splice ms</b> on the editing ones. The right-hand side shows them all. On a module in the patch, <b>More</b> shows them
-and <b>Less</b> hides them; the number beside it is how many there are.</p>
+processes that use chance, or <b>splice ms</b> on the editing ones. The right-hand side shows them all. On a module in the
+patch, <b>More</b> shows them and <b>Less</b> hides them.</p>
 <figure><img src="manual/more.png" alt="A module with its optional settings open" style="width:42%"></figure>
 <table>
   <tr><td>Left alone</td><td>A setting where it starts is not sent to CDP, which then does as it would without it. So the number shown before you touch it is not always the value CDP uses.</td></tr>
   <tr><td>Changed</td><td>It stays in sight when the rest are hidden. Right click puts it back.</td></tr>
   <tr><td>Random</td><td>Leaves these alone.</td></tr>
-  <tr><td>Switches</td><td><b>off</b> and <b>on</b>.</td></tr>
-  <tr><td>Envelopes, LFOs</td><td>Some of them can be moved; those have a lane and a diamond like the others.</td></tr>
   <tr><td>Nothing changes</td><td>Some only act together with another setting (a <b>seed</b> needs some randomness to steer), or only on some kinds of sound.</td></tr>
 </table>
-<h3>Auto render</h3>
-<p>With <b>Auto</b>, beside <b>Render</b>, switched on, the result is rendered again and played shortly after you change
-something that leads to Output: a knob, an envelope, a cable, a module or a sound. What you are hearing is not
-stopped: the new render takes over from it. While renders are quick (under a second and a half) they follow a knob or an envelope
-point as you drag it; slower ones start when you let go. It is off until you turn it on. With long
-sounds or heavy processes you may prefer to press <b>Render</b> yourself.</p>
-<h3>Max time</h3>
-<p><b>Max time</b> is how long one module may take to render before it is stopped: 30 s, 2 min,
-10 min (the usual), 30 min, or no limit. <b>Stop</b> ends a render at any moment.</p>
-<h3>Envelopes: settings that change over time</h3>
-<p>Press <b>Envelopes</b> on the right, or <b>ENV</b> on a module. A window opens with a lane for each setting of that
+
+<h2>10. Rendering</h2>
+<p><b>Render</b> makes the result, and only redoes what you changed. The dot on a module is green when it is rendered,
+amber when it needs rendering and blue while it works, with the seconds counted on the module.</p>
+<table>
+  <tr><td>Hear a module</td><td>Double-click it, or press <b>Listen here</b>, or <b>Hear module</b> in the top row.</td></tr>
+  <tr><td>Auto</td><td>Renders and plays again shortly after you change something that leads to Output. What you are hearing is not stopped: the new render takes over from it. While renders are quick (under a second and a half) they follow a knob or an envelope point as you drag; slower ones start when you let go.</td></tr>
+  <tr><td>Play mode</td><td>Where a new render starts from when you have edited an envelope: see chapter 11.</td></tr>
+  <tr><td>Max time</td><td>How long one module may take before it is stopped: 30 s, 2 min, 10 min (the usual), 30 min, or no limit.</td></tr>
+  <tr><td>Stop</td><td>Ends a render at any moment.</td></tr>
+</table>
+<p>Long sounds and heavy processes take a while. A stereo sound is processed one side at a time, and some processes take
+far longer for a longer sound.</p>
+
+<h2>11. Envelopes: settings that change over time</h2>
+<p>Press <b>Envelopes</b> on the right, or <b>ENV</b> on a module. A window opens with a graph for each setting of that
 process that can move.</p>
 <figure><img src="manual/env.png" alt="The envelope window"></figure>
-<p>Click in a lane to add a point, drag to move it, right click to remove it. <b>Rise, Fall, Arch</b> and
-<b>Random</b> give a shape to start from, and <b>Clear</b> returns to the plain knob. <b>Right-drag the line</b> between two points to bend that piece into a curve; a right click on it, without dragging, makes it straight again. A level piece has nothing to bend. <b>Play mode</b> &#9662;, beside <b>Auto</b>, chooses what the sound does while you hold a point: <b>Keep playing</b> (a new render then takes over at the same spot); <b>Stop, then start again</b> (the usual); <b>Stop, then carry on from the same spot</b>; or <b>Stop, then play from the edit</b>, which starts as far into the sound as your point is along the graph. With <b>Auto</b> on, playback never stops while you edit: the choice only sets where the new render starts from. A setting with an envelope
-reads "envelope" instead of a number.</p>
+<table>
+  <tr><td>Points</td><td>Click to add one, drag to move it, right click to remove it.</td></tr>
+  <tr><td>Curves</td><td><b>Right-drag the line</b> between two points to bend it. A right click on it, without dragging, makes it straight again.</td></tr>
+  <tr><td>Shapes</td><td><b>Rise, Fall, Arch</b> and <b>Random</b> give a shape to start from; <b>Clear</b> returns to the plain knob.</td></tr>
+  <tr><td>Zoom</td><td>The wheel zooms the graph under the pointer in on the time there, up to 64 times. <b>Shift+wheel</b> moves along. A bar under the graph shows which part you see.</td></tr>
+  <tr><td>Fine moves</td><td>Hold <b>Shift</b> while dragging a point: it goes an eighth as far as the mouse.</td></tr>
+  <tr><td>Play mode &#9662;</td><td>What the sound does while you hold a point: <b>Keep playing</b>; <b>Stop, then start again</b> (the usual); <b>Stop, then carry on from the same spot</b>; or <b>Stop, then play from the edit</b>. With <b>Auto</b> on, playback never stops: the choice only sets where the new render starts from.</td></tr>
+</table>
+<p>A setting with an envelope reads "envelope" instead of a number.</p>
 
-<h2>7. LFOs</h2>
+<h2>12. LFOs</h2>
 <p>An <b>LFO</b> or a <b>Step LFO</b> swings settings up and down as the sound goes.</p>
 <figure><img src="manual/lfo.png" alt="LFO and Step LFO modules feeding settings"></figure>
 <ol>
@@ -155,7 +221,7 @@ reads "envelope" instead of a number.</p>
   <tr><td>Shapes</td><td>Sine, triangle, saw, square, random.</td></tr>
   <tr><td>Steps</td><td>8, 16 or 32. Drag across the bars to draw them. <b>glide</b> smooths the jumps.</td></tr>
   <tr><td>Free</td><td>Your own speed, in cycles or steps a second.</td></tr>
-  <tr><td>Sync to host</td><td>1/1 to 1/32, straight, dotted or triplet, at your DAW's tempo. The transport does not have to run.</td></tr>
+  <tr><td>Sync</td><td>1/1 to 1/32, straight, dotted or triplet, at your DAW's tempo. The transport does not have to run.</td></tr>
   <tr><td>start at</td><td>Where in its cycle it begins.</td></tr>
   <tr><td>amount</td><td>How far each setting swings around the knob's value.</td></tr>
   <tr><td>Disconnect</td><td>Right click the cable, or press <b>x</b> on the right.</td></tr>
@@ -163,7 +229,7 @@ reads "envelope" instead of a number.</p>
 <p>One LFO can move many settings; each setting takes one LFO. An envelope on that setting waits while the LFO is
 connected.</p>
 
-<h2>8. Your own VST3 effects</h2>
+<h2>13. Your own VST3 effects</h2>
 <p>Add a <b>VST3 effect</b> module, press <b>Choose plugin...</b> and pick one of your effects. It can sit anywhere in the
 patch and is heard after <b>Render</b>.</p>
 <table>
@@ -174,9 +240,9 @@ patch and is heard after <b>Render</b>.</p>
 </table>
 <p>A project that uses one of your plugins needs that plugin installed.</p>
 
-<h2>9. Playing and keeping the result</h2>
+<h2>14. Playing and keeping the result</h2>
 <table>
-  <tr><td>Play, Stop</td><td>Listen to the result. <b>Loop</b>, in the top row, makes whatever you play go round: A, B, the result, a module or MIDI notes.</td></tr>
+  <tr><td>Play, Stop</td><td>Listen to the result. <b>Loop</b>, in the top row, makes whatever you play go round.</td></tr>
   <tr><td>MIDI notes</td><td>Play the result, or A if there is no result yet. Note 60 is the original pitch.</td></tr>
   <tr><td>level</td><td>Volume.</td></tr>
   <tr><td>attack s, release s</td><td>How each note fades in and out.</td></tr>
@@ -188,46 +254,53 @@ patch and is heard after <b>Render</b>.</p>
   <tr><td>Theme:</td><td>The colours of the window.</td></tr>
 </table>
 <figure><img src="manual/themes.png" alt="The other colour themes"></figure>
-<p>Your patch and sounds are saved inside your DAW project.</p>
+<p>In a DAW, your patch and sounds are saved inside the project.</p>
 
-<h2>10. Keys and mouse</h2>
+<h2>15. Without a DAW</h2>
+<p><b>Spaghetti CDP</b> in the Start menu opens the same window on its own. Everything above works there, except importing
+an item from Reaper. These menus stand in for the DAW:</p>
 <table>
-  <tr><td>Space</td><td>Play or stop</td></tr>
+  <tr><td>File</td><td>New, open and save a project (<b>.spaghetti</b>), which holds the sounds, the patch and the settings. <b>Batch render files</b> takes several WAV files and a folder: each goes through your patch as Sound A, and the results are saved in the folder. Nothing is overwritten.</td></tr>
+  <tr><td>Audio</td><td>The output, and an input for <b>Record</b>. The input starts as <b>None</b>, and you hear it only with <b>Hear the input</b> ticked.</td></tr>
+  <tr><td>MIDI</td><td>A keyboard to play the result with.</td></tr>
+  <tr><td>BPM box</td><td>In the top row: the tempo for synced LFOs. Click to type, drag up or down, or use the wheel.</td></tr>
+</table>
+
+<h2>16. Keys and mouse</h2>
+<table>
+  <tr><td>Space</td><td>Play or stop the result</td></tr>
   <tr><td>Del</td><td>Remove the chosen modules</td></tr>
   <tr><td>Ctrl+D</td><td>Copy them</td></tr>
   <tr><td>B</td><td>Bypass them</td></tr>
   <tr><td>Ctrl+Z, Ctrl+Y</td><td>Undo, redo</td></tr>
   <tr><td>Ctrl+S</td><td>Save the patch</td></tr>
+  <tr><td>Wheel</td><td>Zooms the patch; scrolls the process list and the settings of several modules; steps a setting; zooms an envelope</td></tr>
+  <tr><td>Shift</td><td>Steps a knob while dragging; moves an envelope point finely; with the wheel, moves along a zoomed envelope</td></tr>
+  <tr><td>Right click</td><td>Cuts a cable, resets a knob, removes an envelope point, marks a favourite, clears a picked part</td></tr>
 </table>
 
-<h2>11. If something goes wrong</h2>
+<h2>17. If something goes wrong</h2>
 <ul>
+  <li><b>No sound in the standalone.</b> Play something and look at the Capture box. If a waveform appears there, Spaghetti is playing: pick another output under <b>Audio</b>, or start the program your output device depends on (virtual devices need theirs).</li>
   <li><b>A process fails.</b> Not every setting suits every sound. The line at the bottom left shows what CDP said; try other values or a longer sound.</li>
-  <li><b>It fails after you changed a setting under More.</b> Some have limits set by the length of the sound, or need a longer one. Right click the setting to put it back.</li>
+  <li><b>It fails after you changed an optional setting.</b> Some have limits set by the length of the sound. Right click the setting to put it back.</li>
   <li><b>Spin stereo, Gather to stereo.</b> These need a stereo sound going in.</li>
   <li><b>It fails only with an LFO.</b> Two settings may contradict each other as they swing. Lower the amount.</li>
   <li><b>A synced LFO runs at the wrong speed.</b> Press play once in your DAW so that it passes on the tempo, then render again.</li>
   <li><b>Keys do nothing.</b> Your DAW is taking them. In Reaper, turn on "Send all keyboard input to plug-in" in the FX window.</li>
   <li><b>The project file is large.</b> The sounds are stored in it.</li>
 </ul>
+<p><b>Report a problem</b> asks what went wrong and saves one <b>.zip</b> file to your desktop. Send that file to whoever
+gave you the program; nothing is sent by itself. It holds your words, your patch, the renders that failed since it was
+opened, the last message, and which version, DAW and Windows you use. Sound A and Sound B go in only if you tick the box.</p>
 
-<p><b>Report a problem</b> asks what went wrong and saves one <b>.zip</b> file to your desktop. Send that file to whoever gave you the plugin; nothing is sent by itself. It holds your words, your patch (modules, cables, knobs, envelopes, LFOs and notes), the renders that failed since the plugin was opened, the last message, and which version, DAW and Windows you use. Sound A and Sound B go in only if you tick the box: do that when the problem only shows with your own sound. A VST3 module is listed by name, without its own settings.</p>
-
-<h2>12. Without a DAW</h2>
-<p><b>Spaghetti CDP</b> in the Start menu opens the same window on its own. Everything above works there, except what
-needs a DAW: recording a track and importing an item. These menus stand in for the DAW:</p>
-<table>
-  <tr><td>File</td><td>New, open and save a project (<b>.spaghetti</b>), which holds the sounds, the patch and the settings. <b>Batch render files</b> takes several WAV files and a folder: each file goes through your patch as Sound A, and the result is saved in the folder. Nothing is overwritten.</td></tr>
-  <tr><td>Audio</td><td>The output, and an input for <b>Record</b>. The input starts as <b>None</b>, and you hear it only with <b>Hear the input</b> ticked.</td></tr>
-  <tr><td>MIDI</td><td>A keyboard to play the result with.</td></tr>
-  <tr><td>BPM box</td><td>In the top row, not a menu: the tempo for synced LFOs. Click it to type, or drag it up or down, or use the wheel.</td></tr>
-</table>
-
-<p><small>Uses the CDP System, Release 8, by the Composers Desktop Project (LGPL 2.1). The choice of processes began
-with CDP.sc by Bjarni Gunnarsson, <a href="https://github.com/bjarnig/CDP.sc">github.com/bjarnig/CDP.sc</a>
-(MIT License, Copyright &copy; 2019&ndash;2026 Bjarni Gunnarsson). This is an unofficial build, not from either of them.</small></p>
-<p><small><b>Made by GnOhm-Labs together with Claude Code</b>, Anthropic's AI coding tool.</small></p>
-<p><small>Testing and ideas: Vagelis Mitsioulis.</small></p>
+<h2>18. Credits</h2>
+<p><b>Spaghetti CDP is made by GnOhm-Labs and Vagelis Mitsioulis, co-creator</b>, together with Claude Code, Anthropic's
+AI coding tool.</p>
+<p>The sound itself comes from the CDP System, Release 8, by the Composers Desktop Project (LGPL 2.1). The choice of
+processes began with CDP.sc by Bjarni Gunnarsson,
+<a href="https://github.com/bjarnig/CDP.sc">github.com/bjarnig/CDP.sc</a> (MIT License, Copyright &copy;
+2019&ndash;2026 Bjarni Gunnarsson). This is an unofficial build, not from either of them.</p>
 <p><small>Spaghetti CDP &copy; 2026 GnOhm-Labs, MIT License. Built with the VST 3 SDK by Steinberg, MIT License.
 VST is a registered trademark of Steinberg Media Technologies GmbH.</small></p>
 </html>

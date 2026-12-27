@@ -40,6 +40,13 @@
             patchList_ = false; // a press anywhere else only closes it
             return;
         }
+        if (PtInRect(&capWave_, p)) { // the capture: pick a part, or take the picked part away
+            const unsigned long long at = capAt(x);
+            if (right) capA_ = capB_ = 0;
+            else if (capB_ > capA_ && at >= capA_ && at <= capB_) drag_ = dragCapOut;
+            else capAnchor_ = at, capA_ = capB_ = at, drag_ = dragCap;
+            return;
+        }
         for (size_t i = 0; i < patchHits_.size(); i++) { // as in down(): knobAt puts each E before its knob
             if (!PtInRect(&patchHits_[i].r, p)) continue;
             Hit hit = patchHits_[i];
@@ -236,6 +243,17 @@
         dragTo_ = lastMouse_;
         const bool dragged = std::abs(x - pressAt_.x) > 4 || std::abs(y - pressAt_.y) > 4;
         Node *n = model_.patch.node(sel_);
+        if (drag_ == dragCap) {
+            const unsigned long long at = capAt(x);
+            capA_ = std::min(at, capAnchor_), capB_ = std::max(at, capAnchor_);
+            return;
+        }
+        if (drag_ == dragCapOut) {
+            if (std::abs(x - pressAt_.x) + std::abs(y - pressAt_.y) <= 6) return;
+            drag_ = dragNone;
+            if (takeCapture()) dragOut(kCap);
+            return;
+        }
         if (drag_ == dragList || drag_ == dragChosen) slide_(x, y);
         if (drag_ == dragSlide) {
             slide_(x, y);
@@ -413,31 +431,19 @@
                 model_.say("Double-click it to add it, or drag it onto the canvas.");
             }
             else if (inCanvas(x, y)) dropBox(dragType_, dragProc_, worldX(x), worldY(y));
+        } else if (what == dragCap) {
+            if (std::abs(x - pressAt_.x) <= 2) capA_ = capB_ = 0; // a click picks nothing
+        } else if (what == dragCapOut) {
+            capA_ = capB_ = 0; // a click on the picked part lets it go
         } else if (what == dragCable) {
-            const float wx = worldX(x), wy = worldY(y);
-            for (size_t i = model_.patch.nodes.size(); i-- > 0;) {
-                Node &n = model_.patch.nodes[i];
-                const int count = cableBack_ ? Patch::outputs(n) : model_.patch.inputs(n);
-                int best = -1;
-                float closest = 14;
-                for (int k = 0; k < count; k++) {
-                    long px, py;
-                    portAt(n, k, cableBack_, px, py);
-                    const float d = std::max(std::fabs(px - wx), std::fabs(py - wy));
-                    if (d < closest) closest = d, best = k;
-                }
-                // dropped on the box itself: its first free socket
-                if (best < 0 && wx >= n.x && wx <= n.x + kBoxW && wy >= n.y && wy <= n.y + boxHeight(n))
-                    for (int k = 0; k < count && best < 0; k++)
-                        if (cableBack_ || !model_.patch.into(n.link.id, k)) best = k;
-                if (best < 0 && count > 0 && wx >= n.x && wx <= n.x + kBoxW && wy >= n.y && wy <= n.y + boxHeight(n)) best = 0;
-                if (best < 0) continue;
-                const unsigned from = cableBack_ ? n.link.id : cableFrom_, to = cableBack_ ? cableFrom_ : n.link.id;
-                const int out = cableBack_ ? best : cableOut_, in = cableBack_ ? cableOut_ : best;
+            unsigned at;
+            int port;
+            if (cableTarget(worldX(x), worldY(y), at, port)) {
+                const unsigned from = cableBack_ ? at : cableFrom_, to = cableBack_ ? cableFrom_ : at;
+                const int out = cableBack_ ? port : cableOut_, in = cableBack_ ? cableOut_ : port;
                 const Patch before = model_.patch;
                 if (model_.patch.connect(from, out, to, in)) remember(before), host_.dirty();
                 else if (from != to) model_.say("That cable would make a ring, so it was not plugged in.");
-                break;
             }
         } else if ((what == dragNode || what == dragGroup) && moved_) {
             host_.dirty();
@@ -449,6 +455,85 @@
         knob_ = setting_ = dragSlot_ = -1;
     }
 
+    // the module and socket that a cable let go here would go into (out of, when dragged backwards)
+    bool cableTarget(float wx, float wy, unsigned &id, int &port) const {
+        for (size_t i = model_.patch.nodes.size(); i-- > 0;) {
+            const Node &n = model_.patch.nodes[i];
+            const int count = cableBack_ ? Patch::outputs(n) : model_.patch.inputs(n);
+            int best = -1;
+            float closest = 14;
+            for (int k = 0; k < count; k++) {
+                long px, py;
+                portAt(n, k, cableBack_, px, py);
+                const float d = std::max(std::fabs(px - wx), std::fabs(py - wy));
+                if (d < closest) closest = d, best = k;
+            }
+            // dropped on the box itself: its first free socket
+            const bool on = wx >= n.x && wx <= n.x + kBoxW && wy >= n.y && wy <= n.y + boxHeight(n);
+            if (best < 0 && on)
+                for (int k = 0; k < count && best < 0; k++)
+                    if (cableBack_ || !model_.patch.into(n.link.id, k)) best = k;
+            if (best < 0 && count > 0 && on) best = 0;
+            if (best >= 0) return id = n.link.id, port = best, true;
+        }
+        return false;
+    }
+
+  public: // the socket a dragged cable is over swells, smoothly; the test ticks it
+    void aimCable() {
+        unsigned id = 0;
+        int port = 0;
+        const bool out = cableBack_;
+        if (drag_ == dragCable && inCanvas(dragTo_.x, dragTo_.y) && cableTarget(worldX(dragTo_.x), worldY(dragTo_.y), id, port)) {
+            Patch copy = model_.patch; // not one that would refuse the cable
+            if (!(out ? copy.connect(id, port, cableFrom_, cableOut_) : copy.connect(cableFrom_, cableOut_, id, port))) id = 0;
+        } else
+            id = 0;
+        if (id == aimId_ && port == aimPort_) return;
+        aimId_ = id, aimPort_ = port;
+        bool there = false;
+        for (const Grown &g : grown_) there = there || (g.id == id && g.port == port && g.out == out);
+        if (id && !there) grown_.push_back({id, port, out, 0.f});
+        if (patchWin_) SetTimer(patchWin_, kGrowTimer, 15, NULL);
+    }
+    // a step of the swelling and of the shrinking back; false once everything is still
+    bool growTick() {
+        bool moving = false;
+        for (size_t i = grown_.size(); i-- > 0;) {
+            Grown &g = grown_[i];
+            const float goal = drag_ == dragCable && g.id == aimId_ && g.port == aimPort_ && g.out == cableBack_ ? 1.f : 0.f;
+            if (g.size == goal && goal > 0) continue;
+            g.size += (goal - g.size) * 0.28f;
+            if (std::fabs(goal - g.size) < 0.03f) g.size = goal;
+            else moving = true;
+            if (g.size == 0) grown_.erase(grown_.begin() + i);
+        }
+        return moving;
+    }
+    POINT socketPoint(unsigned id, int port, bool out) const { // on the screen; for the test
+        long x = 0, y = 0;
+        if (const Node *n = model_.patch.node(id)) portAt(*n, port, out, x, y);
+        return toScreen((float)x, (float)y);
+    }
+    float grownBy(unsigned id, int port, bool out) const {
+        for (const Grown &g : grown_)
+            if (g.id == id && g.port == port && g.out == out) return g.size;
+        return 0;
+    }
+
+  private:
+    static const UINT_PTR kGrowTimer = 77;
+    struct Grown {
+        unsigned id;
+        int port;
+        bool out;
+        float size; // 0..1
+    };
+    std::vector<Grown> grown_;
+    unsigned aimId_ = 0;
+    int aimPort_ = 0;
+
+  public:
     RECT listBar_ = {}, listThumb_ = {}; // empty when the whole list fits
     int listAt() const { return listScroll_; }
 
@@ -710,7 +795,7 @@
     void setSearch(const std::wstring &s) { find_ = narrow(s), listScroll_ = 0; }
 
   private:
-    enum { dragNone, dragPan, dragNode, dragCable, dragKnob, dragGain, dragItem, dragFile, dragMap, dragMark, dragBand, dragGroup, dragSlide, dragMod, dragLevel, dragList, dragChosen };
+    enum { dragNone, dragPan, dragNode, dragCable, dragKnob, dragGain, dragItem, dragFile, dragMap, dragMark, dragBand, dragGroup, dragSlide, dragMod, dragLevel, dragList, dragChosen, dragCap, dragCapOut };
     static const int kBoxW = 176, kSideW = 232, kInspectorW = 300, kTopH = 44, kBottomH = 150, kSoundsH = 116, kShutW = 24;
 
     // ---- geometry ----
@@ -1393,8 +1478,14 @@
             for (int k = 0; k < count; k++) {
                 long px, py;
                 portAt(n, k, out != 0, px, py);
-                g.FillEllipse(&hole, (int)px - 6, (int)py - 6, 12, 12);
-                g.DrawEllipse(out ? &from : &into, (int)px - 6, (int)py - 6, 12, 12);
+                const float big = grownBy(n.link.id, k, out != 0), r = 6 + 4 * big; // under a dragged cable
+                Pen *ring = out ? &from : &into;
+                Color colour;
+                ring->GetColor(&colour);
+                SolidBrush glow(Color((BYTE)(90 * big), colour.GetR(), colour.GetG(), colour.GetB()));
+                g.FillEllipse(&hole, px - r, py - r, 2 * r, 2 * r);
+                if (big > 0) g.FillEllipse(&glow, px - r, py - r, 2 * r, 2 * r);
+                g.DrawEllipse(ring, px - r, py - r, 2 * r, 2 * r);
                 if (count > 1 && (n.type == nProcess || n.type == nSplit))
                     text(g, out ? (k ? L"R" : L"L") : (k ? L"B" : L"A"), (int)px + (out ? -18 : 9), (int)py - 8, 12, 16, 11, accent());
             }
@@ -1413,7 +1504,7 @@
         g.Clear(theme::color(theme::bg2));
         prune();
         if (!model_.patch.node(sel_)) sel_ = 0;
-        canvas_ = RECT{kSideW, kTopH + kSoundsH, std::max(kSideW + 100, width - (sideShut_ ? kShutW : kInspectorW)), std::max(kTopH + kSoundsH + 100, height - kBottomH)};
+        canvas_ = RECT{kSideW, kTopH + kSoundsH + capHeight(), std::max(kSideW + 100, width - (sideShut_ ? kShutW : kInspectorW)), std::max(kTopH + kSoundsH + capHeight() + 100, height - kBottomH)};
         if (needFit_) needFit_ = false, fit();
         hits_.swap(patchHits_); // the buttons made while drawing belong to this window
         hits_.clear();
@@ -1422,6 +1513,7 @@
         registering_ = false;
         topBar(g, width);
         sounds(g);
+        captureBox(g);
         browser(g, height);
         inspector(g, width, height);
         transport(g, width, height);
@@ -1468,6 +1560,137 @@
             }
         }
     }
+
+    // ---- the capture, in a box of its own under A and B ----
+
+    int capHeight() const { return capShut_ ? 26 : 160; }
+    static bool capShutSaved() {
+        DWORD v = 0, size = sizeof(v);
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\CDP Render", L"CaptureShut", RRF_RT_REG_DWORD, NULL, &v, &size);
+        return v != 0;
+    }
+    void shutCapture(bool shut) {
+        capShut_ = shut;
+        const DWORD v = shut;
+        RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\CDP Render", L"CaptureShut", REG_DWORD, &v, sizeof(v));
+    }
+    static std::wstring minutes(double seconds) {
+        wchar_t s[16];
+        swprintf(s, 16, L"%d:%02d", (int)seconds / 60, (int)seconds % 60);
+        return s;
+    }
+    void captureBox(Gdiplus::Graphics &g) {
+        using namespace Gdiplus;
+        const int x = canvas_.left + 8, w = canvas_.right - canvas_.left - 16, y = kTopH + kSoundsH;
+        capWave_ = RECT{};
+        const double rate = model_.capRate();
+        unsigned long long from = model_.capStart(), to = model_.capTotal();
+        if (drag_ == dragCap) from = capView0_, to = capView1_; // held still while a part is being picked
+        capView0_ = from, capView1_ = to;
+        Pen around(theme::color(theme::edge), 2.f);
+        g.DrawRectangle(&around, x - 5, y, w + 10, capHeight() - 3);
+        std::wstring title = L"Capture   " + minutes((to - from) / rate) + L" of " + minutes(Model::kCapSeconds);
+        if (model_.capPaused) title += L"   paused";
+        const bool picked = capB_ > capA_ && capB_ > from;
+        if (picked) {
+            wchar_t s[48];
+            swprintf(s, 48, L"   %.2f s picked", (capB_ - std::max(capA_, from)) / rate);
+            title += s;
+        }
+        text(g, title, x, y + 3, w - 66, 18, 12, to ? ink() : dim());
+        button(g, x + w - 56, y + 3, 56, 18, capShut_ ? L"Show" : L"Hide", false, [this] { shutCapture(!capShut_); });
+        if (capShut_) return;
+        const int wy = y + 25, wh = capHeight() - 58;
+        SolidBrush back(panel()), wave(accent());
+        g.FillRectangle(&back, x, wy, w, wh);
+        capWave_ = RECT{x, wy, x + w, wy + wh};
+        if (to > from) {
+            const std::vector<float> at = model_.capPeaks(from, to, w);
+            std::vector<RectF> bars(at.size());
+            for (size_t i = 0; i < at.size(); i++) {
+                const float half = at[i] * (wh / 2 - 2);
+                bars[i] = RectF((REAL)(x + i), wy + wh / 2 - half - 0.5f, 1.f, 2 * half + 1);
+            }
+            g.FillRectangles(&wave, bars.data(), (INT)bars.size());
+            if (picked) {
+                const int a = capX(std::max(capA_, from)), b = std::max(a + 1, capX(capB_));
+                SolidBrush wash(theme::color(theme::ink, 60)), mark(theme::color(theme::play));
+                g.FillRectangle(&wash, a, wy, b - a, wh);
+                g.FillRectangle(&mark, a, wy, 1, wh);
+                g.FillRectangle(&mark, b - 1, wy, 1, wh);
+            }
+        } else {
+            text(g, L"What you play is kept here: drag across it to pick a part, then drag that to a track.", x, wy, w, wh, 12, dim(), true);
+        }
+        const int each = (w + 3) / 6;
+        auto part = [&](int i, const wchar_t *label, bool lit, std::function<void()> click) {
+            button(g, x + i * each, wy + wh + 3, each - 3, 22, label, lit, click);
+        };
+        part(0, L"Play", false, [this] {
+            if (takeCapture()) model_.audition(kCap);
+        });
+        part(1, L"Stop", false, [this] { model_.silence(); });
+        part(2, L"Save WAV...", false, [this] {
+            if (takeCapture()) save(kCap);
+        });
+        part(3, L"To Sound A", false, [this] {
+            if (!takeCapture()) return;
+            model_.put(kA, *model_.sound(kCap), "capture");
+            model_.say("The captured part is now Sound A.");
+            host_.dirty();
+        });
+        part(4, model_.capPaused ? L"Resume" : L"Pause", model_.capPaused, [this] { model_.capPaused = !model_.capPaused; });
+        part(5, L"Clear", false, [this] {
+            model_.silence();
+            model_.capClear();
+            capA_ = capB_ = 0;
+        });
+    }
+    int capX(unsigned long long at) const {
+        const int w = capWave_.right - capWave_.left;
+        return capWave_.left + (capView1_ > capView0_ ? (int)((double)(at - capView0_) / (capView1_ - capView0_) * w) : 0);
+    }
+    unsigned long long capAt(int x) const {
+        const int w = std::max<int>(1, capWave_.right - capWave_.left);
+        const double share = std::min(1.0, std::max(0.0, (double)(x - capWave_.left) / w));
+        return capView0_ + (unsigned long long)(share * (capView1_ - capView0_));
+    }
+    // the picked part, or all of it, becomes the sound that Play, Save and the drag work with
+    bool takeCapture() {
+        unsigned long long from = model_.capStart(), to = model_.capTotal();
+        if (capB_ > capA_ && capB_ > from) from = std::max(from, capA_), to = capB_;
+        Sound s = model_.capCut(from, to);
+        if (s.empty()) return model_.say("Nothing has been captured yet: play something."), false;
+        capPlayA_ = from, capPlayB_ = to;
+        model_.put(kCap, std::move(s), "capture");
+        return true;
+    }
+
+  public: // for the tests
+    bool capturePoint(float share, POINT &p) const {
+        if (capWave_.right <= capWave_.left) return false;
+        p = POINT{capWave_.left + (int)(share * (capWave_.right - capWave_.left)), (capWave_.top + capWave_.bottom) / 2};
+        return true;
+    }
+    double capturePicked() const { return capB_ > capA_ ? (capB_ - capA_) / model_.capRate() : 0; }
+    bool captureTake() { return takeCapture(); }
+    // from the timer: the picture grows as it records, a few times a second
+    void captureTick(ULONGLONG now) {
+        if (now - capSeen_ < 150 || capDrawn_ == model_.capTotal() || capShut_) return;
+        capSeen_ = now, capDrawn_ = model_.capTotal();
+        repaintCapture();
+    }
+    void repaintCapture() {
+        capStale_ = true;
+        const RECT strip = {canvas_.left, kTopH + kSoundsH, canvas_.right, canvas_.top};
+        if (patchWin_) InvalidateRect(patchWin_, &strip, FALSE);
+    }
+
+  private:
+    bool capShut_ = capShutSaved(), capStale_ = false;
+    RECT capWave_ = {};
+    unsigned long long capA_ = 0, capB_ = 0, capAnchor_ = 0, capView0_ = 0, capView1_ = 0, capPlayA_ = 0, capPlayB_ = 0, capDrawn_ = 0;
+    ULONGLONG capSeen_ = 0;
 
     // where a box dragged from the list will land: its outline, and the cable it will go into
     void ghost(Gdiplus::Graphics &g) {
@@ -2240,6 +2463,10 @@
             const int x = soundX_[slot] + (int)(on * soundW_[slot]);
             g.DrawLine(&now, x, kTopH + 21, x, kTopH + 83);
         }
+        if (slot == kCap && !capShut_) { // the piece of the capture that is playing
+            const int x = capX(capPlayA_ + (unsigned long long)(at * (capPlayB_ - capPlayA_)));
+            if (x >= capWave_.left && x < capWave_.right) g.DrawLine(&now, x, (int)capWave_.top, x, (int)capWave_.bottom);
+        }
         // the box that is heard: the one listened to, or an Output
         unsigned end = 0;
         if (slot == kHear) end = model_.heard.load();
@@ -2317,13 +2544,13 @@
             return;
         }
         HGDIOBJ before = SelectObject(still, patchStill_);
-        if (patchStale_ || canvasStale_ || listStale_ || soundsStale_ || inspectorStale_) {
+        if (patchStale_ || canvasStale_ || listStale_ || soundsStale_ || inspectorStale_ || capStale_) {
             GdiFlush();
             Gdiplus::Bitmap on(width, height, width * 4, PixelFormat32bppPARGB, (BYTE *)stillBits_);
             Gdiplus::Graphics g(&on);
             if (patchStale_) {
                 paintPatchStill(g, width, height);
-                listStale_ = soundsStale_ = inspectorStale_ = false;
+                listStale_ = soundsStale_ = inspectorStale_ = capStale_ = false;
             } else if (listStale_) {
                 g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
                 g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
@@ -2342,6 +2569,15 @@
                 sounds(g);
                 hits_.swap(kept);
             }
+            if (!patchStale_ && capStale_) {
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+                Gdiplus::SolidBrush back(theme::color(theme::bg2));
+                g.FillRectangle(&back, (int)canvas_.left, kTopH + kSoundsH, (int)(canvas_.right - canvas_.left), capHeight());
+                std::vector<Hit> kept = hits_;
+                captureBox(g);
+                hits_.swap(kept);
+            }
             if (!patchStale_ && inspectorStale_) {
                 g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
                 g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
@@ -2357,7 +2593,7 @@
                 canvasPicture(g);
             }
             g.Flush(Gdiplus::FlushIntentionSync);
-            patchStale_ = canvasStale_ = listStale_ = soundsStale_ = inspectorStale_ = false;
+            patchStale_ = canvasStale_ = listStale_ = soundsStale_ = inspectorStale_ = capStale_ = false;
         }
         BitBlt(mem, 0, 0, width, height, still, 0, 0, SRCCOPY);
         SelectObject(still, before);
@@ -2402,6 +2638,10 @@
             return 0;
         case WM_TIMER:
             if (wp == kTipTimer) e->showTip(w);
+            else if (wp == kGrowTimer) {
+                if (!e->growTick()) KillTimer(w, kGrowTimer);
+                e->repaintCanvas();
+            }
             return 0;
         case WM_MOUSELEAVE:
             e->forgetTip();
@@ -2412,8 +2652,10 @@
             if (e->drag_ == dragNone && e->hoverCable(x, y)) e->repaintCanvas();
             if (e->drag_ != dragNone) {
                 e->patchMove(x, y, (wp & MK_SHIFT) != 0);
+                e->aimCable();
                 if (e->drag_ == dragList) e->repaintList(), UpdateWindow(w);
                 else if (e->drag_ == dragMark) e->repaintSounds(), UpdateWindow(w);
+                else if (e->drag_ == dragCap) e->repaintCapture(), UpdateWindow(w);
                 else if (e->drag_ == dragKnob) e->repaintKnob(), UpdateWindow(w);
                 else if (e->dragOnCanvas()) e->repaintCanvas();
                 else e->repaint();
@@ -2423,12 +2665,13 @@
         case WM_LBUTTONUP:
         case WM_RBUTTONUP:
             e->patchUp(x, y);
+            e->aimCable(); // the swollen socket settles back
             ReleaseCapture();
             e->letGo();
             e->repaint();
             return 0;
         case WM_CAPTURECHANGED:
-            if (e->drag_ != dragNone) e->drag_ = dragNone, e->knob_ = e->setting_ = e->dragSlot_ = e->cutSlot_ = -1;
+            if (e->drag_ != dragNone) e->drag_ = dragNone, e->knob_ = e->setting_ = e->dragSlot_ = e->cutSlot_ = -1, e->aimCable();
             return 0;
         case WM_MOUSEWHEEL: {
             POINT p = {x, y};

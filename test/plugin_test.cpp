@@ -938,6 +938,14 @@ int main(int argc, char **argv) {
     CHECK(editor->envelopes() == 1 && editor->envelope(0) == -1 && wm.link().curves[0].empty());
     // drawn by hand at 820 x 420: the graph is 72..800 across, 37..332 down
     envelopePicture(*editor, 0, nullptr);
+    { // the wheel zooms the envelope's time about the pointer, and out again
+        editor->envelopeWheel(0, 300, 200, 6, false);
+        CHECK(editor->envelopeZoom(0) > 3);
+        if (editor->envelopeLanes(0) > 1) CHECK(editor->envelopeZoom(0, 1) == 1); // the other graphs stay as they were
+        editor->envelopeWheel(0, 300, 200, 3, true);
+        editor->envelopeWheel(0, 300, 200, -30, false);
+        CHECK(editor->envelopeZoom(0) == 1);
+    }
     editor->envelopeDown(0, 72, 332, false); // the start, taken to the bottom
     editor->envelopeUp(0);
     editor->envelopeDown(0, 436, 90, false); // a point in the middle, then dragged
@@ -1459,7 +1467,7 @@ int main(int argc, char **argv) {
         se->openPatch();
         patchPicture(*se, nullptr, 1500, 900);
         const POINT ta = se->patchBoxTop(a), tb = se->patchBoxTop(b);
-        const POINT from = {ta.x - 110, ta.y - 40}, to = {tb.x + 20, tb.y + 40};
+        const POINT from = {ta.x - 110, ta.y - 20}, to = {tb.x + 20, tb.y + 40};
         auto drag = [&](POINT p, POINT q, bool right) {
             se->patchDown(p.x, p.y, right, false);
             se->patchMove((p.x + q.x) / 2, (p.y + q.y) / 2, false);
@@ -1937,6 +1945,60 @@ int main(int argc, char **argv) {
             be->patchUp(p.x, p.y - 60);
             CHECK(bm.patch.node(two)->link.knobs[0] != was2 && bm.patch.node(one)->link.knobs[0] == was1);
             CHECK(be->patchChosen() == 2);
+        }
+        { // a cable dragged over a socket: it swells, and settles back when the cable is let go
+            Model &bm = bp->model();
+            bm.patch = Patch();
+            const unsigned one = bm.addNode(nSoundA, -1, 0, 0), two = bm.addNode(nOutput, -1, 500, 120);
+            patchPicture(*be, nullptr, 1500, 900);
+            const POINT from = be->socketPoint(one, 0, true), to = be->socketPoint(two, 0, false);
+            be->patchDown(from.x, from.y, false, false);
+            be->patchMove(to.x, to.y, false);
+            be->aimCable();
+            for (int i = 0; i < 40; i++) be->growTick();
+            CHECK(be->grownBy(two, 0, false) == 1.f && !be->growTick());
+            be->patchUp(to.x, to.y);
+            be->aimCable();
+            for (int i = 0; i < 40; i++) be->growTick();
+            CHECK(be->grownBy(two, 0, false) == 0 && bm.patch.cables.size() == 1);
+        }
+        { // the capture keeps what is played, and only that; a part of it can be picked and taken
+            Model &bm = bp->model();
+            bm.patch = Patch();
+            bm.prepare(48000);
+            bm.capClear();
+            Sound s;
+            s.rate = 48000;
+            s.ch.assign(1, std::vector<float>(48000, 0.5f));
+            bm.put(kA, s, "one");
+            std::vector<float> l(48000, 0.25f), r(48000, 0.25f); // the track's own sound, which is not kept
+            bm.process(l.data(), r.data(), l.data(), r.data(), 4800);
+            CHECK(bm.capTotal() == 0);
+            bm.audition(kA);
+            std::fill(l.begin(), l.end(), 0.f), std::fill(r.begin(), r.end(), 0.f);
+            bm.process(nullptr, nullptr, l.data(), r.data(), 24000);
+            bm.silence();
+            CHECK(bm.capTotal() == 24000);
+            const Sound kept = bm.capCut(0, 24000);
+            CHECK(kept.frames() == 24000 && std::fabs(kept.ch[0][12000] - l[12000]) < 1e-6f);
+            patchPicture(*be, nullptr, 1500, 900);
+            POINT a = {}, b = {};
+            CHECK(be->capturePoint(0.25f, a) && be->capturePoint(0.75f, b));
+            be->patchDown(a.x, a.y, false, false);
+            be->patchMove(b.x, b.y, false);
+            be->patchUp(b.x, b.y);
+            CHECK(std::fabs(be->capturePicked() - 0.25) < 0.01);
+            CHECK(be->captureTake() && bm.sound(kCap) && std::fabs(bm.sound(kCap)->seconds() - 0.25) < 0.01);
+            bm.audition(kCap); // playing a piece of it does not record it again
+            bm.process(nullptr, nullptr, l.data(), r.data(), 4800);
+            CHECK(bm.capTotal() == 24000);
+            bm.silence();
+            bm.capPaused = true;
+            bm.audition(kA);
+            bm.process(nullptr, nullptr, l.data(), r.data(), 4800);
+            CHECK(bm.capTotal() == 24000);
+            bm.capPaused = false;
+            bm.silence();
         }
         bp->model().working = 7; // a long render counts its seconds on its own module
         be->countRender(1000);

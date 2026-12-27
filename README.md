@@ -1,7 +1,7 @@
 # Spaghetti CDP
 
 **Patch sounds through the Composers Desktop Project, like modules on a cable.**
-A VST3 plugin and a standalone program for 64-bit Windows, by GnOhm-Labs.
+A VST3 plugin and a standalone program for 64-bit Windows, by GnOhm-Labs and Vagelis Mitsioulis.
 
 **Made together with [Claude Code](https://claude.com/claude-code):** the ideas, the choices and the testing
 are GnOhm-Labs'; Claude, Anthropic's AI, wrote the code with me.
@@ -28,6 +28,8 @@ them, press **Render**, and drag the result to your DAW's track. It is **not** a
 - **VST3 effects** as modules in the patch.
 - **Sound A and B**: load, drop or record; pick a part of the file by dragging across it.
 - **Listening**: hear any module on its own, loop, play from MIDI, level meter and fader on the Output.
+- **Capture**: a rolling copy of the last two minutes you heard; pick a part and drag it to a track.
+- **Auto render** that keeps the sound going while you change things.
 - **Results**: drag to a track, save as WAV, or send back to Sound A for another pass.
 - **In Reaper**: import the selected item, and save renders with the project.
 - **Standalone**: its own audio and MIDI settings, project files, tempo, and batch rendering of many files.
@@ -35,7 +37,7 @@ them, press **Render**, and drag the result to your DAW's track. It is **not** a
 
 ![The envelope window](docs/screenshots/envelopes.png)
 
-The full guide is [Manual.pdf](Manual.pdf).
+The full guide is [Manual.pdf](Manual.pdf), and what changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What is ours, and what comes from others
 
@@ -52,8 +54,7 @@ The full guide is [Manual.pdf](Manual.pdf).
 
 - **The Composers Desktop Project** and everyone who wrote its programs. The sound of this program is theirs.
 - **Bjarni Gunnarsson**, whose CDP.sc is where this started, and who kindly agreed to this use.
-- **Vagelis Mitsioulis**, for testing and ideas.
-- **GnOhm-Labs**, Spaghetti CDP. Made together with Claude Code, Anthropic's AI coding tool.
+- **GnOhm-Labs** and **Vagelis Mitsioulis** (co-creator), Spaghetti CDP. Made together with Claude Code, Anthropic's AI coding tool.
 
 ## Known limits
 

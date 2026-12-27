@@ -225,7 +225,9 @@ class Editor : public Steinberg::CPluginView {
 
     void paintEnvelope(int i, HDC dc, int width, int height) { paintEnvelope(*envs_[i], dc, width, height); }
     void envelopeDown(int i, int x, int y, bool right) { envelopeDown(*envs_[i], x, y, right); }
-    void envelopeMove(int i, int x, int y) { envelopeMove(*envs_[i], x, y); }
+    void envelopeMove(int i, int x, int y, bool fine = false) { envelopeMove(*envs_[i], x, y, fine); }
+    void envelopeWheel(int i, int x, int y, int notches, bool along_) { zoomEnvelope(*envs_[i], x, y, notches, along_); }
+    double envelopeZoom(int i, int lane = 0) const { return envs_[i]->views[envs_[i]->lanes[lane].knob].zoom; }
     void envelopeUp(int i) { envelopeUp(*envs_[i]); }
 
     void wheel(int x, int y, int notches) {
@@ -303,6 +305,13 @@ class Editor : public Steinberg::CPluginView {
         int bending = -1; // the piece of line being bent, by the point it starts at
         POINT from = {0, 0}; // where the mouse took hold of it
         bool pulled = false;
+        // the stretch of time a graph shows: how much closer, and the share at its left edge. Each knob's graph
+        // has its own; zoom and left are those of the lane in hand
+        struct View {
+            double zoom = 1, left = 0;
+        };
+        std::map<int, View> views;
+        double zoom = 1, left = 0;
     };
 
     std::vector<int> movable(unsigned link) {
@@ -315,7 +324,11 @@ class Editor : public Steinberg::CPluginView {
     }
     static int laneColumns(int lanes) { return lanes > 5 ? 2 : 1; }
     static int laneRows(int lanes) { return std::max(1, (lanes + laneColumns(lanes) - 1) / laneColumns(lanes)); }
-    static void take(Env &e, const Lane &l) { e.on = l.knob, e.gx = l.x, e.gy = l.y, e.gw = l.w, e.gh = l.h; }
+    static void take(Env &e, const Lane &l) {
+        e.on = l.knob, e.gx = l.x, e.gy = l.y, e.gw = l.w, e.gh = l.h;
+        const Env::View &v = e.views[l.knob];
+        e.zoom = v.zoom, e.left = v.left;
+    }
 
     void paintEnvelope(Env &e, HDC dc, int width, int height) {
         Gdiplus::Graphics g(dc);
@@ -358,9 +371,9 @@ class Editor : public Steinberg::CPluginView {
             return;
         }
     }
-    void envelopeMove(Env &e, int x, int y) {
+    void envelopeMove(Env &e, int x, int y, bool fine = false) {
         if (!model_.linkById(e.link)) return;
-        if (e.point >= 0) drag(e, x, y);
+        if (e.point >= 0) drag(e, x, y, fine);
         else if (e.bending >= 0) bend(e, x, y);
     }
     // what the sound does while a line is drawn
@@ -808,9 +821,9 @@ class Editor : public Steinberg::CPluginView {
 
     Curve &curve(const Env &e) { return model_.linkById(e.link)->curves[e.on]; }
     // the drawing area of the lane in hand
-    static int screenX(const Env &e, float t) { return e.gx + (int)(t * e.gw + 0.5f); }
+    static int screenX(const Env &e, float t) { return e.gx + (int)std::floor((t - e.left) * e.zoom * e.gw + 0.5); }
     static int screenY(const Env &e, float v) { return e.gy + e.gh - (int)(v * e.gh + 0.5f); }
-    static float timeAt(const Env &e, int x) { return std::min(1.f, std::max(0.f, (float)(x - e.gx) / e.gw)); }
+    static float timeAt(const Env &e, int x) { return (float)std::min(1.0, std::max(0.0, e.left + (x - e.gx) / (e.zoom * e.gw))); }
     static float valueAt(const Env &e, int y) { return std::min(1.f, std::max(0.f, (float)(e.gy + e.gh - y) / e.gh)); }
 
     int pointNear(const Env &e, int x, int y) {
@@ -840,6 +853,7 @@ class Editor : public Steinberg::CPluginView {
         }
         if (found >= 0) {
             e.point = found;
+            e.from = POINT{x, y};
             return;
         }
         if (c.empty()) {
@@ -861,12 +875,38 @@ class Editor : public Steinberg::CPluginView {
         drag(e, x, y);
     }
 
-    void drag(Env &e, int x, int y) {
+    // fine: with Shift the point goes an eighth as far as the mouse, from where it is
+    void drag(Env &e, int x, int y, bool fine = false) {
         Curve &c = curve(e);
         const int at = e.point;
         if (at >= (int)c.size()) return;
-        c[at].v = valueAt(e, y);
-        if (at > 0 && at + 1 < (int)c.size()) c[at].t = std::min(c[at + 1].t, std::max(c[at - 1].t, timeAt(e, x)));
+        float t = timeAt(e, x), v = valueAt(e, y);
+        if (fine) {
+            t = (float)std::min(1.0, std::max(0.0, c[at].t + (x - e.from.x) / (8.0 * e.zoom * e.gw)));
+            v = std::min(1.f, std::max(0.f, c[at].v - (y - e.from.y) / (8.f * e.gh)));
+        }
+        e.from = POINT{x, y};
+        c[at].v = v;
+        if (at > 0 && at + 1 < (int)c.size()) c[at].t = std::min(c[at + 1].t, std::max(c[at - 1].t, t));
+    }
+
+    // the wheel zooms the time of the graph under the pointer, about the pointer; with Shift it moves along
+    void zoomEnvelope(Env &e, int x, int y, int notches, bool along_) {
+        if (!model_.linkById(e.link)) return;
+        const Lane *under = nullptr;
+        for (const Lane &l : e.lanes) // its box, with the name and the figures round the graph
+            if (x >= l.x - 72 && x < l.x + l.w + 20 && y >= l.y - 29 && y < l.y + l.h + 28) under = &l;
+        if (!under) return;
+        Env::View &v = e.views[under->knob];
+        if (along_) v.left -= notches * 0.15 / v.zoom;
+        else {
+            const double share = std::min(1.0, std::max(0.0, (double)(x - under->x) / under->w)), at = v.left + share / v.zoom;
+            v.zoom = std::min(64.0, std::max(1.0, v.zoom * std::pow(1.25, notches)));
+            if (v.zoom < 1.01) v.zoom = 1;
+            v.left = at - share / v.zoom;
+        }
+        v.left = std::max(0.0, std::min(v.left, 1.0 - 1.0 / v.zoom));
+        if (under->knob == e.on) e.zoom = v.zoom, e.left = v.left;
     }
 
     // the line follows the mouse, as far as a curve between its two ends can
@@ -940,10 +980,11 @@ class Editor : public Steinberg::CPluginView {
 
             waveform(g, gx_, gy_, gw_, gh_, nullptr);
             if (ofInput) { // the input behind, faint, so that points can be put on its events
-                const std::vector<float> &at = peaksOf(a, gw_);
+                const std::vector<float> &at = peaksOf(a, (int)(gw_ * e.zoom));
+                const int skip = std::max(0, std::min((int)at.size() - gw_, (int)(e.left * at.size())));
                 std::vector<RectF> bars;
                 for (int i = 0; i < gw_; i += 2) {
-                    const float half = at[i] * (gh_ / 2 - 4);
+                    const float half = at[skip + i] * (gh_ / 2 - 4);
                     bars.push_back(RectF((REAL)(gx_ + i), gy_ + gh_ / 2 - half - 0.5f, 2.f, 2 * half + 1));
                 }
                 SolidBrush wave(theme::color(theme::accent, 70));
@@ -962,7 +1003,7 @@ class Editor : public Steinberg::CPluginView {
             // the times, in every box
                 for (int i = 0; i <= 4; i++) {
                     wchar_t s[24];
-                    swprintf(s, 24, L"%.2f s", span * i / 4);
+                    swprintf(s, 24, span / e.zoom < 2 ? L"%.3f s" : L"%.2f s", span * (e.left + i / 4.0 / e.zoom));
                     text(g, s, gx_ + i * gw_ / 4 - (i == 4 ? 48 : 34), gy_ + gh_ + 2, 68, 16, 11, dim(), true); // the last one stays inside the box
                 }
             if (c.empty()) { // where the knob rests, until the first point is put down
@@ -971,14 +1012,25 @@ class Editor : public Steinberg::CPluginView {
                 const int y = screenY(e, link.knobs[k]);
                 g.DrawLine(&rest, gx_, y, gx_ + gw_, y);
             } else {
+                const GraphicsState kept = g.Save(); // zoomed in, the line runs on past the sides
+                g.SetClip(Rect(gx_ - 6, gy_ - 6, gw_ + 13, gh_ + 13), CombineModeIntersect);
                 Pen line(ink(), 2);
                 SolidBrush dot(accent());
                 // one path, not rounded to whole pixels: short pieces drawn one by one come out stepped
                 std::vector<PointF> path;
-                for (const Point &p : straight(c)) path.push_back(PointF(e.gx + p.t * e.gw, e.gy + e.gh - p.v * e.gh));
+                for (const Point &p : straight(c)) path.push_back(PointF(e.gx + (float)((p.t - e.left) * e.zoom) * e.gw, e.gy + e.gh - p.v * e.gh));
                 line.SetLineJoin(LineJoinRound);
                 g.DrawLines(&line, path.data(), (INT)path.size());
                 for (const Point &p : c) g.FillEllipse(&dot, screenX(e, p.t) - 5, screenY(e, p.v) - 5, 10, 10);
+                g.Restore(kept);
+            }
+            if (e.zoom > 1) { // which part of the whole this is
+                SolidBrush whole(theme::color(theme::ink, 40)), part(accent());
+                g.FillRectangle(&whole, gx_, gy_ + gh_ + 1, gw_, 3);
+                g.FillRectangle(&part, gx_ + (int)(e.left * gw_), gy_ + gh_ + 1, std::max(4, (int)(gw_ / e.zoom)), 3);
+                wchar_t s[16];
+                swprintf(s, 16, L"%.1f x", e.zoom);
+                text(g, s, gx_ + gw_ - 54, gy_ + 2, 50, 18, 11, accent());
             }
             if (e.point >= 0 && held.knob == k && e.point < (int)c.size()) {
                 wchar_t at[64];
@@ -986,7 +1038,7 @@ class Editor : public Steinberg::CPluginView {
                 text(g, at + shown(c[e.point].v), gx_ + 6, gy_ + 2, 160, 20, 13, accent()); // over the graph's corner
             }
             // where the playing has got to, as a share of the way through
-            if (head >= 0) {
+            if (head >= 0 && head >= e.left && head <= e.left + 1 / e.zoom) {
                 Pen now(theme::color(theme::play), 2);
                 const int x = screenX(e, head);
                 g.DrawLine(&now, x, gy_, x, gy_ + gh_);
@@ -1014,6 +1066,8 @@ class Editor : public Steinberg::CPluginView {
             else model_.render();
         });
         button(g, width - 14 - w, y, w, 24, L"Close", false, [this, &e] { closeEnvelope(&e); });
+        const int room = width - 14 - 3 * w - 8 - 24;
+        text(g, L"Wheel zooms (Shift moves). Shift+drag: fine.", 14, y, room, 24, 11, dim());
     }
 
     void knob(Gdiplus::Graphics &g, int k) {
@@ -1508,7 +1562,7 @@ class Editor : public Steinberg::CPluginView {
             return 0;
         case WM_MOUSEMOVE:
             if (e->point >= 0 || e->bending >= 0) {
-                editor->envelopeMove(*e, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+                editor->envelopeMove(*e, GET_X_LPARAM(lp), GET_Y_LPARAM(lp), (wp & MK_SHIFT) != 0);
                 editor->repaint();
             }
             return 0;
@@ -1519,6 +1573,13 @@ class Editor : public Steinberg::CPluginView {
             editor->repaint();
             return 0;
         case WM_CAPTURECHANGED: editor->envelopeUp(*e); return 0;
+        case WM_MOUSEWHEEL: {
+            POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ScreenToClient(w, &p);
+            editor->zoomEnvelope(*e, p.x, p.y, GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA, (GET_KEYSTATE_WPARAM(wp) & MK_SHIFT) != 0);
+            editor->repaint();
+            return 0;
+        }
         case WM_KEYDOWN:
             if (wp == VK_ESCAPE) editor->closeEnvelope(e);
             return 0;
@@ -1600,6 +1661,7 @@ class Editor : public Steinberg::CPluginView {
                 e->repaint();
             }
             e->countRender(GetTickCount64());
+            e->captureTick(GetTickCount64());
             if (int slot; e->head_ != e->model_.playing(slot) + 2 * slot) {
                 e->head_ = e->model_.playing(slot) + 2 * slot;
                 InvalidateRect(w, NULL, FALSE); // not redraw(): only the line has moved

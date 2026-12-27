@@ -14,7 +14,7 @@
 namespace cdp {
 
 enum Slot { kA, kB, kOut, kSlots };
-const int kHear = kSlots, kPlayers = kSlots + 1; // one more to play a box of the patch; never saved
+const int kHear = kSlots, kCap = kSlots + 1, kPlayers = kSlots + 2; // to play a box of the patch, and a piece of the capture; never saved
 const double kRecordSeconds = 60;
 const int kVoices = 16;
 const int kLinks = 8; // the places in the effect chain
@@ -593,6 +593,68 @@ class Model {
         std::lock_guard<std::mutex> lock(m_);
         rate_ = rate;
         for (Voice &v : voices_) v.slot = -1;
+        const size_t size = (size_t)(rate * kCapSeconds);
+        if (size != cap_[0].size()) { // another rate: what was kept would play at the wrong one
+            for (auto &c : cap_) c.assign(size, 0.f);
+            capPeak_.assign(kCapSeconds * kCapBins, 0.f);
+            capRate_ = rate;
+            capTotal_ = 0;
+        }
+    }
+
+    // ---- the capture: a rolling copy of the last two minutes of what was played (silence between is left out).
+    // Places in it are counted in frames from its first one, and so stay on the same sound as it rolls ----
+    static const int kCapSeconds = 120, kCapBins = 200; // bins: peaks a second, for the picture
+    std::atomic<bool> capPaused{false};
+    unsigned long long capTotal() const { return capTotal_; }
+    unsigned long long capStart() const {
+        std::lock_guard<std::mutex> lock(m_);
+        return capTotal_ > cap_[0].size() ? capTotal_ - cap_[0].size() : 0;
+    }
+    double capRate() const { return capRate_; }
+    void capClear() {
+        std::lock_guard<std::mutex> lock(m_);
+        capTotal_ = 0;
+        std::fill(capPeak_.begin(), capPeak_.end(), 0.f);
+        changed++;
+    }
+    // the outline of the stretch from..to in w columns, the loudest at 1
+    std::vector<float> capPeaks(unsigned long long from, unsigned long long to, int w) const {
+        std::vector<float> at(std::max(0, w), 0.f);
+        std::lock_guard<std::mutex> lock(m_);
+        const double bin = capRate_ / kCapBins;
+        if (to <= from || capPeak_.empty()) return at;
+        float top = 0.01f;
+        for (int i = 0; i < w; i++) {
+            const auto a = (unsigned long long)((from + (to - from) * (double)i / w) / bin);
+            const auto b = std::max(a + 1, (unsigned long long)((from + (to - from) * (double)(i + 1) / w) / bin));
+            for (auto k = a; k < b; k++) at[i] = std::max(at[i], capPeak_[k % capPeak_.size()]);
+            top = std::max(top, at[i]);
+        }
+        for (float &v : at) v /= top;
+        return at;
+    }
+    // a copy of the stretch from..to, taken a piece at a time so that the audio is not held up
+    Sound capCut(unsigned long long from, unsigned long long to) const {
+        Sound s;
+        s.ch.assign(2, {});
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            const unsigned long long size = cap_[0].size(), first = capTotal_ > size ? capTotal_ - size : 0;
+            from = std::max(from, first), to = std::min<unsigned long long>(to, capTotal_);
+            s.rate = (int)capRate_;
+        }
+        if (to <= from) return Sound();
+        for (auto &c : s.ch) c.reserve((size_t)(to - from));
+        for (auto at = from; at < to;) {
+            std::lock_guard<std::mutex> lock(m_);
+            const size_t size = cap_[0].size();
+            if (!size) return Sound();
+            const size_t start = (size_t)(at % size), n = (size_t)std::min<unsigned long long>({to - at, size - start, 65536});
+            for (int c = 0; c < 2; c++) s.ch[c].insert(s.ch[c].end(), cap_[c].begin() + start, cap_[c].begin() + start + n);
+            at += n;
+        }
+        return s;
     }
 
     // the place a share of the way through a sound, with at least a second left to hear
@@ -661,6 +723,11 @@ class Model {
             outR[i] = r;
         }
         if (!lock) return;
+        const bool keeping = !capPaused && !cap_[0].empty();
+        const int room = std::min(frames, (int)mix_[0].size());
+        int kept = 0; // how far into this block something sounded that the capture should have
+        if (keeping)
+            for (auto &m : mix_) std::fill(m.begin(), m.begin() + room, 0.f);
         const float up = (float)(1.0 / std::max(1.0, (double)attack * rate_));
         const float down = (float)(1.0 / std::max(1.0, (double)release * rate_));
         const float gain = level;
@@ -708,6 +775,7 @@ class Model {
                 }
                 outL[i] += g * l;
                 outR[i] += g * r;
+                if (keeping && v.slot != kCap && i < room) mix_[0][i] += g * l, mix_[1][i] += g * r, kept = std::max(kept, i + 1);
                 v.at += step;
             }
         }
@@ -719,6 +787,15 @@ class Model {
                 head = 2 * v.slot + (float)std::min(0.999, v.at / slots_[v.slot]->frames());
             }
         head_ = head;
+        const size_t size = cap_[0].size(), bin = std::max<size_t>(1, (size_t)(capRate_ / kCapBins));
+        for (int i = 0; i < kept; i++) {
+            const unsigned long long n = capTotal_;
+            cap_[0][n % size] = mix_[0][i], cap_[1][n % size] = mix_[1][i];
+            float &peak = capPeak_[(size_t)(n / bin % capPeak_.size())];
+            const float loud = std::max(std::fabs(mix_[0][i]), std::fabs(mix_[1][i]));
+            peak = n % bin ? std::max(peak, loud) : loud;
+            capTotal_ = n + 1;
+        }
     }
 
   private:
@@ -752,7 +829,10 @@ class Model {
         use->age = ++ages_;
     }
 
-    std::mutex m_;
+    mutable std::mutex m_;
+    std::vector<float> cap_[2], capPeak_, mix_[2] = {std::vector<float>(1 << 16), std::vector<float>(1 << 16)};
+    double capRate_ = 48000;
+    std::atomic<unsigned long long> capTotal_{0};
     std::vector<std::string> troubles_;
     std::shared_ptr<const Sound> slots_[kPlayers];
     std::shared_ptr<const Sound> whole_[2]; // A and B uncut
