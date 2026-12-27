@@ -27,6 +27,8 @@
         return n ? toScreen(n->x + kBoxW / 2, n->y + 12) : POINT{0, 0};
     }
     unsigned patchSelected() const { return sel_; }
+    // for the tests and the manual's pictures: whatever this computer has saved, without saving
+    void lookAs() { soundsShut_ = capShut_ = false, needFit_ = true; } // everything shown
     size_t patchChosen() const { return many_.empty() ? (sel_ ? 1 : 0) : many_.size(); }
     int patchCanvasRight() const { return canvas_.right; }
     int patchMarked() const { return markProc_; } // the process lit in the list
@@ -1504,7 +1506,7 @@
         g.Clear(theme::color(theme::bg2));
         prune();
         if (!model_.patch.node(sel_)) sel_ = 0;
-        canvas_ = RECT{kSideW, kTopH + kSoundsH + capHeight(), std::max(kSideW + 100, width - (sideShut_ ? kShutW : kInspectorW)), std::max(kTopH + kSoundsH + capHeight() + 100, height - kBottomH)};
+        canvas_ = RECT{kSideW, capTop() + capHeight(), std::max(kSideW + 100, width - (sideShut_ ? kShutW : kInspectorW)), std::max(capTop() + capHeight() + 100, height - kBottomH)};
         if (needFit_) needFit_ = false, fit();
         hits_.swap(patchHits_); // the buttons made while drawing belong to this window
         hits_.clear();
@@ -1525,6 +1527,17 @@
     // A and B over the canvas, as the slot view has them
     void sounds(Gdiplus::Graphics &g) {
         const int half = (canvas_.right - canvas_.left) / 2, y = kTopH;
+        if (soundsShut_) { // a thin bar that brings them back
+            const int x = canvas_.left + 8, w = canvas_.right - canvas_.left - 16;
+            Gdiplus::Pen around(theme::color(theme::edge), 2.f);
+            g.DrawRectangle(&around, x - 5, y + 2, w + 10, kShutBox - 3);
+            std::wstring names = L"Sounds";
+            if (model_.sound(kA)) names += L"   A  " + wide(model_.label(kA));
+            if (model_.sound(kB)) names += L"   B  " + wide(model_.label(kB));
+            text(g, names, x, y + 4, w - 66, 18, 12, dim());
+            button(g, x + w - 56, y + 4, 56, 18, L"Show", false, [this] { shutSounds(false); });
+            return;
+        }
         for (int slot : {kA, kB}) {
             const int x = canvas_.left + slot * half + 8, w = half - 14;
             const auto s = model_.sound(slot);
@@ -1536,7 +1549,8 @@
             }
             Gdiplus::Pen around(theme::color(theme::edge), 2.f); // the title, the picture and its buttons
             g.DrawRectangle(&around, x - 5, y + 2, w + 10, 111);
-            text(g, info, x, y + 3, w, 18, 12, s ? ink() : dim());
+            text(g, info, x, y + 3, w - (slot == kB ? 62 : 0), 18, 12, s ? ink() : dim());
+            if (slot == kB) button(g, x + w - 56, y + 3, 56, 17, L"Hide", false, [this] { shutSounds(true); });
             cutPicture(g, x, y + 21, w, 62, slot);
             soundX_[slot] = x, soundW_[slot] = w;
             const int each = (w + 3) / 4;
@@ -1563,7 +1577,21 @@
 
     // ---- the capture, in a box of its own under A and B ----
 
-    int capHeight() const { return capShut_ ? 26 : 160; }
+    // A and B, and the capture under them, can each be folded to a thin bar
+    static const int kShutBox = 26;
+    int capTop() const { return kTopH + (soundsShut_ ? kShutBox : kSoundsH); }
+    int capBoxHeight() const { return capShut_ ? kShutBox : kSoundsH - 3; } // open: as tall as A's and B's
+    int capHeight() const { return capBoxHeight(); }
+    static bool soundsShutSaved() {
+        DWORD v = 0, size = sizeof(v);
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\CDP Render", L"SoundsShut", RRF_RT_REG_DWORD, NULL, &v, &size);
+        return v != 0;
+    }
+    void shutSounds(bool shut) {
+        soundsShut_ = shut, needFit_ = true;
+        const DWORD v = shut;
+        RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\CDP Render", L"SoundsShut", REG_DWORD, &v, sizeof(v));
+    }
     static bool capShutSaved() {
         DWORD v = 0, size = sizeof(v);
         RegGetValueW(HKEY_CURRENT_USER, L"Software\\CDP Render", L"CaptureShut", RRF_RT_REG_DWORD, NULL, &v, &size);
@@ -1581,14 +1609,14 @@
     }
     void captureBox(Gdiplus::Graphics &g) {
         using namespace Gdiplus;
-        const int x = canvas_.left + 8, w = canvas_.right - canvas_.left - 16, y = kTopH + kSoundsH;
+        const int x = canvas_.left + 8, w = canvas_.right - canvas_.left - 16, y = capTop();
         capWave_ = RECT{};
         const double rate = model_.capRate();
         unsigned long long from = model_.capStart(), to = model_.capTotal();
         if (drag_ == dragCap) from = capView0_, to = capView1_; // held still while a part is being picked
         capView0_ = from, capView1_ = to;
         Pen around(theme::color(theme::edge), 2.f);
-        g.DrawRectangle(&around, x - 5, y, w + 10, capHeight() - 3);
+        g.DrawRectangle(&around, x - 5, y, w + 10, capBoxHeight() - 3);
         std::wstring title = L"Capture   " + minutes((to - from) / rate) + L" of " + minutes(Model::kCapSeconds);
         if (model_.capPaused) title += L"   paused";
         const bool picked = capB_ > capA_ && capB_ > from;
@@ -1600,7 +1628,7 @@
         text(g, title, x, y + 3, w - 66, 18, 12, to ? ink() : dim());
         button(g, x + w - 56, y + 3, 56, 18, capShut_ ? L"Show" : L"Hide", false, [this] { shutCapture(!capShut_); });
         if (capShut_) return;
-        const int wy = y + 25, wh = capHeight() - 58;
+        const int wy = y + 25, wh = capBoxHeight() - 58;
         SolidBrush back(panel()), wave(accent());
         g.FillRectangle(&back, x, wy, w, wh);
         capWave_ = RECT{x, wy, x + w, wy + wh};
@@ -1676,18 +1704,18 @@
     bool captureTake() { return takeCapture(); }
     // from the timer: the picture grows as it records, a few times a second
     void captureTick(ULONGLONG now) {
-        if (now - capSeen_ < 150 || capDrawn_ == model_.capTotal() || capShut_) return;
+        if (now - capSeen_ < 150 || capDrawn_ == model_.capTotal()) return; // shut, its seconds still count
         capSeen_ = now, capDrawn_ = model_.capTotal();
         repaintCapture();
     }
     void repaintCapture() {
         capStale_ = true;
-        const RECT strip = {canvas_.left, kTopH + kSoundsH, canvas_.right, canvas_.top};
+        const RECT strip = {canvas_.left, capTop(), canvas_.right, capTop() + capBoxHeight()};
         if (patchWin_) InvalidateRect(patchWin_, &strip, FALSE);
     }
 
   private:
-    bool capShut_ = capShutSaved(), capStale_ = false;
+    bool capShut_ = capShutSaved(), capStale_ = false, soundsShut_ = soundsShutSaved();
     RECT capWave_ = {};
     unsigned long long capA_ = 0, capB_ = 0, capAnchor_ = 0, capView0_ = 0, capView1_ = 0, capPlayA_ = 0, capPlayB_ = 0, capDrawn_ = 0;
     ULONGLONG capSeen_ = 0;
@@ -1935,6 +1963,12 @@
             wchar_t file[MAX_PATH] = L"";
             if (askPatchFile(file, false)) loadPatch(file);
         });
+        importBox_ = RECT{};
+        if (host_.inReaper()) { // beside Load: it loads a sound too, and a box says from where
+            const int w = narrow ? 58 : 136;
+            importBox_ = RECT{x, 9, x + w, 35};
+            next(narrow ? L"Import" : L"Import selected item", w, false, [this] { pickImport(); });
+        }
         x += narrow ? 0 : 8;
         next(busy ? L"Stop" : L"Render", narrow ? 56 : 80, !busy, [this, busy] {
             if (busy) model_.stopRender(), model_.say("Stopped.");
@@ -1981,10 +2015,6 @@
             x += 85;
         }
         x += narrow ? 0 : 8;
-        if (host_.inReaper()) {
-            x += narrow ? 0 : 8;
-            next(narrow ? L"Import" : L"Import selected item", narrow ? 58 : 136, false, [this] { pickImport(); });
-        }
         toolsUp_ = width - 8 - kToolsW - x >= 50; // with room left for the patch's name
         const int upTo = toolsUp_ ? width - 8 - kToolsW : width - 8;
         { // the patch's name, which drops down the saved ones: wide, in the middle of what is left
@@ -2458,7 +2488,7 @@
             const int x = waveX_ + (int)(at * waveW_);
             g.DrawLine(&now, x, waveY_, x, waveY_ + 62);
         }
-        if (slot == kA || slot == kB) { // over its picture at the top, within the markers
+        if ((slot == kA || slot == kB) && !soundsShut_) { // over its picture at the top, within the markers
             const float on = model_.cutFrom(slot) + at * (model_.cutTo(slot) - model_.cutFrom(slot));
             const int x = soundX_[slot] + (int)(on * soundW_[slot]);
             g.DrawLine(&now, x, kTopH + 21, x, kTopH + 83);
@@ -2564,7 +2594,7 @@
                 g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
                 g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
                 Gdiplus::SolidBrush back(theme::color(theme::bg2));
-                g.FillRectangle(&back, (int)canvas_.left, kTopH, (int)(canvas_.right - canvas_.left), kSoundsH);
+                g.FillRectangle(&back, (int)canvas_.left, kTopH, (int)(canvas_.right - canvas_.left), capTop() - kTopH);
                 std::vector<Hit> kept = hits_;
                 sounds(g);
                 hits_.swap(kept);
@@ -2573,7 +2603,7 @@
                 g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
                 g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
                 Gdiplus::SolidBrush back(theme::color(theme::bg2));
-                g.FillRectangle(&back, (int)canvas_.left, kTopH + kSoundsH, (int)(canvas_.right - canvas_.left), capHeight());
+                g.FillRectangle(&back, (int)canvas_.left, capTop(), (int)(canvas_.right - canvas_.left), capBoxHeight());
                 std::vector<Hit> kept = hits_;
                 captureBox(g);
                 hits_.swap(kept);
@@ -2719,7 +2749,7 @@
                     e->loadPatch(f);
                 } else {
                     int slot = kA;
-                    if (at.y < e->canvas_.top && at.x >= (e->canvas_.left + e->canvas_.right) / 2) slot = kB; // on B's panel
+                    if (at.y < e->canvas_.top && !e->soundsShut_ && at.x >= (e->canvas_.left + e->canvas_.right) / 2) slot = kB; // on B's panel
                     for (const Node &n : e->model_.patch.nodes)
                         if (n.type == nSoundB && e->worldX(at.x) >= n.x && e->worldX(at.x) <= n.x + kBoxW && e->worldY(at.y) >= n.y &&
                             e->worldY(at.y) <= n.y + 100)

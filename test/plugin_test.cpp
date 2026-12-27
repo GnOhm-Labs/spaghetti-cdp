@@ -263,7 +263,7 @@ static void patchTests(const std::string &dir, const char *path) {
     kept->release();
 
     // the window, worked without being shown
-    Editor *editor = new Editor(m, *p);
+    Editor *editor = new Editor(m, *p); editor->lookAs(); // not what this computer has hidden
     editor->openPatch();
     CHECK(editor->patchWindow() == NULL);
     const int W = 1500, H = 900;
@@ -489,7 +489,7 @@ static void patchTests(const std::string &dir, const char *path) {
 static void reopenTest() {
     Plugin *p = new Plugin();
     CHECK(p->initialize(nullptr) == kResultOk);
-    Editor *editor = new Editor(p->model(), *p);
+    Editor *editor = new Editor(p->model(), *p); editor->lookAs(); // not what this computer has hidden
     for (int turn = 0; turn < 3; ++turn) {
         HWND under = CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, -3000, -3000, kWidth, kHeight, NULL, NULL, NULL, NULL);
         CHECK(editor->attached(under, kPlatformTypeHWND) == kResultTrue);
@@ -556,7 +556,7 @@ static void importTest() {
     CHECK(p->initialize(&host) == kResultOk);
     CHECK(p->inReaper());
     Model &m = p->model();
-    Editor *editor = new Editor(m, *p);
+    Editor *editor = new Editor(m, *p); editor->lookAs(); // not what this computer has hidden
     editor->importItem(kA);
     CHECK(m.sound(kA) && m.sound(kA)->rate == 48000 && m.sound(kA)->frames() == 24000 && m.sound(kA)->ch.size() == 2);
     CHECK(m.sound(kA) && m.sound(kA)->ch[0][20000] == 0.25f && m.sound(kA)->ch[1][20000] == -0.5f);
@@ -594,7 +594,7 @@ static void autoTest(const std::string &dir) {
     s.ch.assign(1, std::vector<float>(48000));
     for (size_t i = 0; i < 48000; i++) s.ch[0][i] = 0.5f * std::sin(i * 0.05f);
     m.put(kA, s, "tone.wav");
-    Editor *editor = new Editor(m, *p);
+    Editor *editor = new Editor(m, *p); editor->lookAs(); // not what this computer has hidden
     const bool was = editor->autoRender();
     const unsigned a = m.addNode(nSoundA, -1, 0, 0), x = m.addNode(nProcess, find("Repeat"), 200, 0), o = m.addNode(nOutput, -1, 400, 0);
     CHECK(m.patch.connect(a, 0, x, 0) && m.patch.connect(x, 0, o, 0));
@@ -674,7 +674,7 @@ static void autoTest(const std::string &dir) {
         s.rate = 44100;
         s.ch.assign(1, std::vector<float>(4410, 0.25f));
         m.put(kA, s, "private name");
-        Editor *editor = new Editor(m, *p);
+        Editor *editor = new Editor(m, *p); editor->lookAs(); // not what this computer has hidden
         m.patch = Patch();
         m.addNode(nSoundA, -1, 20, 60);
         const unsigned end = m.addNode(nOutput, -1, 460, 60);
@@ -862,7 +862,7 @@ int main(int argc, char **argv) {
     Plugin *w = new Plugin();
     w->initialize(nullptr);
     w->model().programs = m.programs;
-    Editor *editor = new Editor(w->model(), *w);
+    Editor *editor = new Editor(w->model(), *w); editor->lookAs(); // not what this computer has hidden
     picture(*editor, nullptr);
     editor->down(40, 200, false); // first waveset process
     picture(*editor, nullptr);
@@ -1094,7 +1094,7 @@ int main(int argc, char **argv) {
         tm.programs = m.programs;
         tm.put(kA, tone, "test tone.wav");
         tm.fill(0, many);
-        Editor *view = new Editor(tm, *two);
+        Editor *view = new Editor(tm, *two); view->lookAs(); // not what this computer has hidden
         picture(*view, nullptr);
         view->down(400, 393, false);
         CHECK(view->envelopes() == 1 && view->envelopeLanes(0) == 2);
@@ -1145,7 +1145,7 @@ int main(int argc, char **argv) {
         tm.put(kA, tone, "test tone.wav");
         const size_t all = tone.ch[0].size();
         tm.fill(0, find("Gain"));
-        Editor *view = new Editor(tm, *two);
+        Editor *view = new Editor(tm, *two); view->lookAs(); // not what this computer has hidden
         picture(*view, nullptr);
         view->down(480, 60, false); // a quarter of the way along
         view->move(640, 60, false);
@@ -1192,7 +1192,7 @@ int main(int argc, char **argv) {
         for (const Node &n : tm.patch.nodes)
             if (n.type == nProcess) box = n.link.id;
         CHECK(tm.sound(kOut) && tm.madeBy(box));
-        Editor *view = new Editor(tm, *two);
+        Editor *view = new Editor(tm, *two); view->lookAs(); // not what this computer has hidden
         picture(*view, nullptr);
         view->down(1000, 486, false); // Clear render
         view->up();
@@ -1282,7 +1282,7 @@ int main(int argc, char **argv) {
         pm.render();
         wait(pm);
         CHECK(pm.status().find("second sound") != std::string::npos);
-        Editor *view = new Editor(pm, *two);
+        Editor *view = new Editor(pm, *two); view->lookAs(); // not what this computer has hidden
         picture(*view, nullptr);
         view->down(320 + 130, 226, false); // B:file to B:below
         CHECK(pm.links[0].fromBelow);
@@ -1463,7 +1463,7 @@ int main(int argc, char **argv) {
         const unsigned a = m.addNode(nProcess, find("Repeat"), 100, 100), b = m.addNode(nProcess, find("Echo"), 320, 100);
         const unsigned c = m.addNode(nProcess, find("Repeat"), 700, 400);
         CHECK(m.patch.connect(a, 0, b, 0) && m.patch.connect(b, 0, c, 0));
-        Editor *se = new Editor(m, *sp);
+        Editor *se = new Editor(m, *sp); se->lookAs(); // not what this computer has hidden
         se->openPatch();
         patchPicture(*se, nullptr, 1500, 900);
         const POINT ta = se->patchBoxTop(a), tb = se->patchBoxTop(b);
@@ -1585,7 +1585,7 @@ int main(int argc, char **argv) {
             if (n.type == nLfo) CHECK(n.lfo.sync && n.lfo.hz == 2);
         }
 
-        Editor *le = new Editor(m, *lp);
+        Editor *le = new Editor(m, *lp); le->lookAs(); // not what this computer has hidden
         le->openPatch();
         patchPicture(*le, nullptr, 1500, 900);
         auto drag = [&](POINT p, POINT q, bool right) {
@@ -1636,7 +1636,7 @@ int main(int argc, char **argv) {
         Plugin *fp = new Plugin(), *again = new Plugin();
         fp->initialize(nullptr);
         again->initialize(nullptr);
-        Editor *fe = new Editor(fp->model(), *fp);
+        Editor *fe = new Editor(fp->model(), *fp); fe->lookAs(); // not what this computer has hidden
         CHECK(fp->projectFolder().empty() && fe->folderLabel() == L"Render folder: Documents");
         CHECK(fe->targetFolder().find(L"\\Spaghetti CDP") != std::wstring::npos);
         wchar_t here[MAX_PATH];
@@ -1747,7 +1747,7 @@ int main(int argc, char **argv) {
             CHECK(l.vst.knobs.size() == 1 && l.knobs.size() == 3 && l.curves.size() == 3 && l.curves[2].size() == 2);
             CHECK(kb->model().patch.mods.size() == 1);
             {
-                Editor *ke = new Editor(m, *kp);
+                Editor *ke = new Editor(m, *kp); ke->lookAs(); // not what this computer has hidden
                 m.current = 0;
                 picture(*ke, "knob_slots.bmp");
                 ke->patchDown(1, 1, false, false), ke->patchUp(1, 1);
@@ -1799,7 +1799,7 @@ int main(int argc, char **argv) {
                               n.link.vst.name == ref.name && n.link.vst.state == ref.state);
         CHECK(found);
         { // a box dragged from the list shows where it will land, and lands there
-            Editor *ge = new Editor(m, *vp);
+            Editor *ge = new Editor(m, *vp); ge->lookAs(); // not what this computer has hidden
             const Patch kept = m.patch;
             m.patch = Patch();
             patchPicture(*ge, nullptr, 1500, 900);
@@ -1827,7 +1827,7 @@ int main(int argc, char **argv) {
             ge->release();
         }
         {
-            Editor *ve = new Editor(m, *vp);
+            Editor *ve = new Editor(m, *vp); ve->lookAs(); // not what this computer has hidden
             m.current = 0;
             picture(*ve, "vst_slots.bmp");
             for (const Node &n : m.patch.nodes)
@@ -1897,7 +1897,7 @@ int main(int argc, char **argv) {
     { // the list's scroll bar: dragged to the end and back, and not there when everything fits
         Plugin *bp = new Plugin();
         bp->initialize(nullptr);
-        Editor *be = new Editor(bp->model(), *bp);
+        Editor *be = new Editor(bp->model(), *bp); be->lookAs(); // not what this computer has hidden
         be->openPatch();
         patchPicture(*be, nullptr, 1500, 900);
         const RECT bar = be->listBar_, thumb = be->listThumb_;
@@ -1981,6 +1981,7 @@ int main(int argc, char **argv) {
             CHECK(bm.capTotal() == 24000);
             const Sound kept = bm.capCut(0, 24000);
             CHECK(kept.frames() == 24000 && std::fabs(kept.ch[0][12000] - l[12000]) < 1e-6f);
+            be->lookAs();
             patchPicture(*be, nullptr, 1500, 900);
             POINT a = {}, b = {};
             CHECK(be->capturePoint(0.25f, a) && be->capturePoint(0.75f, b));
@@ -2017,7 +2018,7 @@ int main(int argc, char **argv) {
     { // every scheme draws both views in its own background; the one picked before is put back
         Plugin *tp = new Plugin();
         tp->initialize(nullptr);
-        Editor *te = new Editor(tp->model(), *tp);
+        Editor *te = new Editor(tp->model(), *tp); te->lookAs(); // not what this computer has hidden
         const int before = theme::current();
         for (int i = 0; i < theme::kCount; i++) {
             te->setTheme(i);

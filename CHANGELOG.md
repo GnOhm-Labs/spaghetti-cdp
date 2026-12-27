@@ -18,6 +18,7 @@
 - The process list is framed, has a scroll bar and marks favourites with a star.
 - A module counts the seconds while it renders.
 - A new manual.
+- Sounds A and B and the Capture box can each be hidden to give the patch more room.
 
 ## 0.1.5 and before
 

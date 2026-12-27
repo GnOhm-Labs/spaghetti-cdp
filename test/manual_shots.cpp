@@ -140,6 +140,7 @@ int main(int argc, char **argv) {
         m.put(kB, bb, "drone.wav");
         m.patch = Patch();
         v = new Editor(m, host);
+        v->lookAs();
         v->setTheme(0);
     };
     const int before = theme::saved();

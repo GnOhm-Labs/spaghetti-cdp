@@ -5,6 +5,7 @@
     // ---- public for the test ----
 
     static const int kNoTip = -1; // a process is its number, a kind of box is -2 - type
+    static const int kImportTip = -100; // the one line under Reaper's Import button
 
     bool infoOn() const { return info_; }
     // the pick box: a list of the schemes, the one in use ticked
@@ -46,6 +47,7 @@
 
     int patchTipAt(int x, int y) { // the patch view: the lists on the left, and the boxes
         const POINT p = {x, y};
+        if (PtInRect(&importBox_, p)) return kImportTip;
         for (const Hit &h : patchHits_) {
             if (h.proc < 0 && h.box < 0) continue;
             if (PtInRect(&h.r, p)) return h.proc >= 0 ? h.proc : -2 - h.box;
@@ -90,6 +92,15 @@
         using namespace Gdiplus;
         Graphics g(dc);
         g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        if (tip == kImportTip) { // a small box with no more than that
+            const SIZE size = {196, 28};
+            SolidBrush back(panel());
+            Pen edge(accent(), 1);
+            g.FillRectangle(&back, 0, 0, size.cx, size.cy);
+            g.DrawRectangle(&edge, 0, 0, size.cx - 1, size.cy - 1);
+            text(g, L"Import sound from arranger", 10, 4, size.cx - 14, 20, 12.5f, ink());
+            return size;
+        }
         const std::wstring body = tipText(tip), under = tip >= 0 ? wide(procs()[tip].group) : std::wstring(L"Module");
         FontFamily family(L"Segoe UI");
         Font font(&family, 12.5f, FontStyleRegular, UnitPixel);
@@ -178,4 +189,5 @@
 
     bool info_ = infoSaved();
     int tip_ = kNoTip;
+    RECT importBox_ = {}; // Reaper's Import button, when there is one
     HWND tipWin_ = NULL;
