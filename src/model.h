@@ -312,6 +312,36 @@ class Model {
         std::lock_guard<std::mutex> lock(m_);
         return labels_[slot];
     }
+    // a new render takes over from the one being heard, with no break: each voice goes on, fading across.
+    // keep: at the same time as before; else from `from` seconds. False, and nothing done, if the slot is not playing
+    bool takeOver(int slot, const Sound &s, const std::string &label, bool keep, double from) {
+        if (s.empty()) return false;
+        auto next = std::make_shared<const Sound>(s);
+        std::shared_ptr<const Sound> freed; // after the lock is gone
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            bool heard = false;
+            for (const Voice &v : voices_) heard = heard || (v.slot == slot && v.note < 0);
+            if (!heard || !slots_[slot]) return false;
+            freed = old_;
+            old_ = slots_[slot];
+            slots_[slot] = next;
+            versions_[slot]++;
+            labels_[slot] = label;
+            const double n = (double)next->frames();
+            for (Voice &v : voices_) {
+                v.was = nullptr, v.fade = 0; // one crossfade at a time
+                if (v.slot != slot) continue;
+                v.was = old_.get();
+                v.wasAt = v.at;
+                v.fade = v.fadeFor = std::max(1, (int)(rate_ * 0.02));
+                const double at = keep || v.note >= 0 ? v.at / old_->rate * next->rate : from * next->rate;
+                v.at = std::fmod(std::max(0.0, at), n);
+            }
+        }
+        changed++;
+        return true;
+    }
     void put(int slot, Sound s, const std::string &label) {
         auto next = s.empty() ? nullptr : std::make_shared<const Sound>(std::move(s));
         std::shared_ptr<const Sound> old, all; // freed after the lock is gone
@@ -643,7 +673,6 @@ class Model {
                 continue;
             }
             const size_t n = s->frames();
-            const float *left = s->ch[0].data(), *right = s->ch.size() > 1 ? s->ch[1].data() : left;
             const double step = s->rate / rate_ * std::pow(2.0, (v.pitch - 60) / 12.0);
             const bool wraps = looping; // notes and the Play buttons alike
             for (int i = 0; i < frames; i++) {
@@ -659,16 +688,26 @@ class Model {
                     v.slot = -1;
                     break;
                 }
-                const size_t k = (size_t)v.at;
-                const float f = (float)(v.at - k), g = v.env * v.velocity * gain;
-                auto at = [&](const float *d, size_t j) { return j < n ? d[j] : wraps ? d[j % n] : 0.f; };
-                auto read = [&](const float *d) { // four-point Hermite
-                    const float a = k ? d[k - 1] : 0.f, b = d[k], c = at(d, k + 1), e = at(d, k + 2);
+                const float g = v.env * v.velocity * gain;
+                auto sample = [&](const Sound &snd, int side, double where) { // four-point Hermite
+                    const float *d = snd.ch[side < (int)snd.ch.size() ? side : 0].data();
+                    const size_t len = snd.frames(), k = (size_t)where;
+                    const float f = (float)(where - k);
+                    auto at = [&](size_t j) { return j < len ? d[j] : wraps ? d[j % len] : 0.f; };
+                    const float a = k && k - 1 < len ? d[k - 1] : 0.f, b = at(k), c = at(k + 1), e = at(k + 2);
                     const float c1 = 0.5f * (c - a), c2 = a - 2.5f * b + 2 * c - 0.5f * e, c3 = 0.5f * (e - a) + 1.5f * (b - c);
                     return ((c3 * f + c2) * f + c1) * f + b;
                 };
-                outL[i] += g * read(left);
-                outR[i] += g * read(right);
+                float l = sample(*s, 0, v.at), r = sample(*s, 1, v.at);
+                if (v.fade > 0 && v.was) { // out of the old render, into the new
+                    const float w = (float)v.fade / v.fadeFor;
+                    l += w * (sample(*v.was, 0, v.wasAt) - l);
+                    r += w * (sample(*v.was, 1, v.wasAt) - r);
+                    v.wasAt += step / s->rate * v.was->rate;
+                    v.fade--;
+                }
+                outL[i] += g * l;
+                outR[i] += g * r;
                 v.at += step;
             }
         }
@@ -689,6 +728,9 @@ class Model {
         float env = 0, velocity = 1;
         bool held = false;
         unsigned age = 0;
+        const Sound *was = nullptr; // the render being faded out of (it is old_), where it is in it, samples left
+        double wasAt = 0;
+        int fade = 0, fadeFor = 1;
     };
 
     // with the lock held
@@ -714,6 +756,7 @@ class Model {
     std::vector<std::string> troubles_;
     std::shared_ptr<const Sound> slots_[kPlayers];
     std::shared_ptr<const Sound> whole_[2]; // A and B uncut
+    std::shared_ptr<const Sound> old_; // what a new render took over from
     std::atomic<float> from_[2]{{0.f}, {0.f}}, to_[2]{{1.f}, {1.f}};
     unsigned versions_[kPlayers] = {};
     std::string labels_[kPlayers], status_ = "Load a WAV into A (or drop one here), pick a process, press Render.";

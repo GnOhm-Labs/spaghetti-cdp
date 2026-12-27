@@ -67,7 +67,11 @@
             } else if (hit.drag >= 0) {
                 drag_ = dragFile, dragSlot_ = hit.drag;
             } else if (hit.slide) {
-                if (PtInRect(&tempoBox_, p)) tempoAnchor_ = y, tempoStep_ = 0, drag_ = dragSlide, slide_ = hit.slide, slide_(x, y); // nothing to undo
+                if (PtInRect(&listBar_, p)) { // the list's scroll bar: it changes nothing in the project
+                    const bool held = PtInRect(&listThumb_, p);
+                    listGrab_ = held ? y - listThumb_.top : (listThumb_.bottom - listThumb_.top) / 2;
+                    drag_ = dragList, slide_ = hit.slide, slide_(x, y);
+                } else if (PtInRect(&tempoBox_, p)) tempoAnchor_ = y, tempoStep_ = 0, drag_ = dragSlide, slide_ = hit.slide, slide_(x, y); // nothing to undo
                 else beginSlide(hit.slide, x, y);
             } else if (hit.click) {
                 hit.click();
@@ -227,6 +231,7 @@
         dragTo_ = lastMouse_;
         const bool dragged = std::abs(x - pressAt_.x) > 4 || std::abs(y - pressAt_.y) > 4;
         Node *n = model_.patch.node(sel_);
+        if (drag_ == dragList) slide_(x, y);
         if (drag_ == dragSlide) {
             slide_(x, y);
         } else if (drag_ == dragMark) {
@@ -252,17 +257,17 @@
             n->x = std::floor((worldX(x) - grabX_) / 4) * 4;
             n->y = std::floor((worldY(y) - grabY_) / 4) * 4;
         } else if (drag_ == dragKnob) {
-            // moved slowly, or with Shift, the number goes one step at a time; moved fast, it travels
+            // the value follows the mouse without steps: gently when moved slowly, so that a number can be
+            // dialled in, and further for each pixel when moved fast. With Shift, one step of the number
             int steps = 0;
             float by = 0;
-            if (fine || std::abs(dy) <= 3) {
+            if (fine) {
                 travel_ -= dy;
-                const int each = fine ? 8 : 5;
-                steps = travel_ / each;
-                travel_ -= steps * each;
+                steps = travel_ / 8;
+                travel_ -= steps * 8;
             } else {
                 travel_ = 0;
-                by = -dy * 0.0025f;
+                by = -dy * (0.001f + 0.0005f * std::min(5, std::max(0, std::abs(dy) - 1)));
             }
             if (!steps && by == 0) return;
             if (knob_ >= 0 && n && knob_ < (int)n->link.knobs.size()) {
@@ -438,6 +443,9 @@
         knob_ = setting_ = dragSlot_ = -1;
     }
 
+    RECT listBar_ = {}, listThumb_ = {}; // empty when the whole list fits
+    int listAt() const { return listScroll_; }
+
     void patchWheel(int x, int y, int notches) {
         if (patchList_ && PtInRect(&patchListRect_, POINT{x, y})) {
             patchScroll_ -= notches * 3;
@@ -449,7 +457,7 @@
             return;
         }
         if (x < kSideW) {
-            listScroll_ -= notches * 3;
+            listScroll_ -= notches * 3 * 23; // three rows, in pixels
         } else if (inCanvas(x, y)) { // zoom about the pointer
             const float wx = worldX(x), wy = worldY(y);
             zoom_ = std::min(1.6f, std::max(0.35f, zoom_ * std::pow(1.12f, (float)notches)));
@@ -528,15 +536,27 @@
         autoSeen_ = outputPrint(), autoSince_ = now - 1000;
         autoTick(now);
     }
+    // Render turns into Stop while it works; with Auto on only once it is taking a while, so that it does not flicker
+    bool showsStop() const { return model_.rendering() && (!auto_ || GetTickCount64() - model_.began > 700); }
+    // a knob or a point of an envelope is being dragged: the only changes worth rendering on the way
+    bool turning() const {
+        for (const auto &e : envs_)
+            if (e->point >= 0 || e->bending >= 0) return true;
+        return drag_ == dragKnob;
+    }
+    // quick renders keep up with the drag; slow ones wait until it is let go
+    static constexpr unsigned kLive = 1500; // ms
     void autoTick(DWORD now) {
-        if (!auto_ || model_.rendering() || model_.recording() || drag_ != dragNone || GetCapture()) return;
-        if ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) { // a button still held
+        if (!auto_ || model_.rendering() || model_.recording()) return;
+        const bool live = turning() && model_.took < kLive;
+        if (!live && (drag_ != dragNone || GetCapture())) return;
+        if (!live && ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000)) { // a button still held
             autoSince_ = now;
             return;
         }
         const uint64_t print = outputPrint();
         if (print != autoSeen_) autoSeen_ = print, autoSince_ = now; // wait until it holds still
-        if (!print || print == autoDone_ || now - autoSince_ < 150) return;
+        if (!print || print == autoDone_ || (!live && now - autoSince_ < 150)) return;
         autoDone_ = print; // tried once: a failure or Stop is not started over
         const unsigned out = autoTarget();
         std::map<unsigned, uint64_t> memo;
@@ -636,6 +656,41 @@
     }
 
     // for what only shows among the boxes: much less to draw than repaint()
+    void countRender(ULONGLONG now) { // from the timer: draws the canvas again as each second passes
+        const unsigned id = model_.working;
+        if (id != timed_) timed_ = id, timedFrom_ = now, timedSeconds_ = 0;
+        const int seconds = timed_ ? (int)((now - timedFrom_) / 1000) : 0;
+        if (seconds == timedSeconds_) return;
+        timedSeconds_ = seconds;
+        repaintCanvas();
+    }
+    std::wstring renderingText(unsigned id) const {
+        const int s = id == timed_ ? timedSeconds_ : 0;
+        if (!s) return L"rendering...";
+        wchar_t t[40];
+        if (s < 60) swprintf(t, 40, L"rendering... %d s", s);
+        else swprintf(t, 40, L"rendering... %d min %02d s", s / 60, s % 60);
+        return t;
+    }
+    void repaintList() { // the left column alone, quick enough to follow the mouse
+        listStale_ = true;
+        const RECT column = {0, kTopH, kSideW, stillH_};
+        if (patchWin_) InvalidateRect(patchWin_, &column, FALSE);
+    }
+    // a knob being turned: the panel on the right, and the canvas where the module shows its knobs too
+    void repaintKnob() {
+        if (pressAt_.y >= canvas_.bottom) return repaint(); // level, attack and release, at the bottom
+        const Node *n = model_.patch.node(sel_);
+        inspectorStale_ = true;
+        const RECT side = {canvas_.right, kTopH, stillW_, canvas_.bottom};
+        if (patchWin_) InvalidateRect(patchWin_, &side, FALSE);
+        if (n && !n->folded) repaintCanvas();
+    }
+    void repaintSounds() { // A and B alone, so that their markers keep up with the mouse
+        soundsStale_ = true;
+        const RECT strip = {canvas_.left, kTopH, canvas_.right, canvas_.top};
+        if (patchWin_) InvalidateRect(patchWin_, &strip, FALSE);
+    }
     void repaintCanvas() {
         canvasStale_ = true;
         if (patchWin_) InvalidateRect(patchWin_, &canvas_, FALSE);
@@ -647,7 +702,7 @@
     void setSearch(const std::wstring &s) { find_ = narrow(s), listScroll_ = 0; }
 
   private:
-    enum { dragNone, dragPan, dragNode, dragCable, dragKnob, dragGain, dragItem, dragFile, dragMap, dragMark, dragBand, dragGroup, dragSlide, dragMod, dragLevel };
+    enum { dragNone, dragPan, dragNode, dragCable, dragKnob, dragGain, dragItem, dragFile, dragMap, dragMark, dragBand, dragGroup, dragSlide, dragMod, dragLevel, dragList };
     static const int kBoxW = 176, kSideW = 232, kInspectorW = 300, kTopH = 44, kBottomH = 150, kSoundsH = 116, kShutW = 24;
 
     // ---- geometry ----
@@ -741,6 +796,37 @@
         x2 = (float)x, y2 = (float)y;
         return true;
     }
+  public: // the test rests the mouse on a cable
+    // the cable the mouse rests on, kept by its ends: the list of them changes under it
+    int hotCable() const {
+        for (int i = 0; i < (int)model_.patch.cables.size(); i++) {
+            const Cable &c = model_.patch.cables[i];
+            if (c.from == hotFrom_ && c.out == hotOut_ && c.to == hotTo_ && c.in == hotIn_) return i;
+        }
+        return -1;
+    }
+    bool hoverCable(int x, int y) { // true if another one, or none, is lit now
+        int at = -1;
+        if (inCanvas(x, y)) {
+            const float wx = worldX(x), wy = worldY(y);
+            at = cableNear(wx, wy);
+            for (const Node &n : model_.patch.nodes) // the modules lie on top of the cables
+                if (wx >= n.x && wx <= n.x + kBoxW && wy >= n.y && wy <= n.y + boxHeight(n)) at = -1;
+        }
+        if (at == hotCable()) return false;
+        if (at < 0) hotFrom_ = hotTo_ = 0;
+        else {
+            const Cable &c = model_.patch.cables[at];
+            hotFrom_ = c.from, hotOut_ = c.out, hotTo_ = c.to, hotIn_ = c.in;
+        }
+        return true;
+    }
+    POINT cableMiddle(int i) const { // on the screen; for the test
+        float x1, y1, x2, y2, x = 0, y = 0;
+        if (cableEnds(model_.patch.cables[i], x1, y1, x2, y2)) curvePoint(x1, y1, x2, y2, 0.5f, x, y);
+        return toScreen(x, y);
+    }
+  private:
     int cableNear(float wx, float wy) const {
         for (size_t i = 0; i < model_.patch.cables.size(); i++) {
             float x1, y1, x2, y2, x, y;
@@ -1212,7 +1298,7 @@
             if (n.type == nOutput) levelStrip(g, x, y, h);
             std::wstring foot;
             if (off) foot = L"bypassed";
-            else if (state == Model::boxWorking) foot = L"rendering...";
+            else if (state == Model::boxWorking) foot = renderingText(n.link.id);
             else if (n.type == nSoundA || n.type == nSoundB) foot = made ? wide(model_.label(n.type == nSoundA ? kA : kB)) : L"empty";
             else if (state == Model::boxStale) foot = made ? L"changed: needs render" : L"needs render";
             if (made && state != Model::boxStale) {
@@ -1287,16 +1373,16 @@
                 if (at.size() > 1) g.DrawLines(&line, at.data(), (INT)at.size());
             }
         }
-        // sockets
-        SolidBrush hole(theme::color(theme::well));
-        Pen ring(ink(), 1.5f);
+        // sockets: a green circle where sound goes in, a red one where it comes out, in every theme
+        SolidBrush into(Color(255, 79, 190, 112)), from(Color(255, 224, 82, 82));
+        Pen rim(theme::color(theme::well), 1.5f);
         for (int out = 0; out < 2; out++) {
             const int count = out ? Patch::outputs(n) : model_.patch.inputs(n);
             for (int k = 0; k < count; k++) {
                 long px, py;
                 portAt(n, k, out != 0, px, py);
-                g.FillEllipse(&hole, (int)px - 6, (int)py - 6, 12, 12);
-                g.DrawEllipse(&ring, (int)px - 6, (int)py - 6, 12, 12);
+                g.FillEllipse(out ? &from : &into, (int)px - 6, (int)py - 6, 12, 12);
+                g.DrawEllipse(&rim, (int)px - 7, (int)py - 7, 14, 14);
                 if (count > 1 && (n.type == nProcess || n.type == nSplit))
                     text(g, out ? (k ? L"R" : L"L") : (k ? L"B" : L"A"), (int)px + (out ? -18 : 9), (int)py - 8, 12, 16, 11, accent());
             }
@@ -1429,13 +1515,20 @@
         g.TranslateTransform(canvas_.left + panX_, canvas_.top + panY_);
         g.ScaleTransform(zoom_, zoom_);
         g.SetTextRenderingHint(TextRenderingHintAntiAlias);
-        for (const Cable &c : model_.patch.cables) {
-            float x1, y1, x2, y2;
-            if (!cableEnds(c, x1, y1, x2, y2)) continue;
-            const bool lit = isChosen(c.from) || isChosen(c.to);
-            Pen pen(lit ? theme::color(theme::ink) : theme::color(theme::cable), 2.4f);
-            cableShape(g, pen, x1, y1, x2, y2);
-        }
+        // cables rest dimmed, those of the chosen module less so, and the one under the mouse is lit,
+        // drawn last so that it can be followed across the others
+        const int hot = hotCable();
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < (int)model_.patch.cables.size(); i++) {
+                const Cable &c = model_.patch.cables[i];
+                float x1, y1, x2, y2;
+                if ((i == hot) != (pass == 1) || !cableEnds(c, x1, y1, x2, y2)) continue;
+                const bool lit = isChosen(c.from) || isChosen(c.to);
+                const Color colour = i == hot ? theme::color(theme::accent)
+                                     : lit ? theme::color(theme::ink, 190) : theme::color(theme::cable, 140);
+                Pen pen(colour, i == hot ? 3.6f : 2.4f);
+                cableShape(g, pen, x1, y1, x2, y2);
+            }
         std::map<unsigned, uint64_t> memo;
         modCables(g);
         for (const Node &n : model_.patch.nodes) box(g, n, memo);
@@ -1584,7 +1677,7 @@
     }
 
     void topBar(Gdiplus::Graphics &g, int width) {
-        const bool busy = model_.rendering();
+        const bool busy = showsStop();
         text(g, L"Spaghetti CDP", 12, 8, 200, 28, 17, accent());
         text(g, wide(SPAGHETTI_VERSION), 12 + textWidth(g, L"Spaghetti CDP", 17) + 4, 11, 60, 24, 12, dim());
         const bool narrow = width < 1260; // shorter words, so that the row fits the smallest window
@@ -1677,7 +1770,17 @@
         const bool lit = proc >= 0 ? proc == markProc_ : type == markBox_;
         Gdiplus::SolidBrush b(lit ? accent() : panel());
         g.FillRectangle(&b, x, y, w, 21);
-        text(g, label, x + 5, y, w - 8, 21, 11.5f, lit ? theme::color(theme::onaccent) : ink());
+        const bool favourite = proc >= 0 && std::find(favourites_.begin(), favourites_.end(), proc) != favourites_.end();
+        text(g, label, x + 5, y, w - (favourite ? 20 : 8), 21, 11.5f, lit ? theme::color(theme::onaccent) : ink());
+        if (favourite) { // a star, to be seen while scrolling by
+            Gdiplus::PointF star[10];
+            for (int i = 0; i < 10; i++) { // its points and the corners between them, from the top round
+                const float a = i * 3.14159265f / 5, r = i % 2 ? 2.4f : 5.5f;
+                star[i] = Gdiplus::PointF(x + w - 10 + r * std::sin(a), y + 11 - r * std::cos(a));
+            }
+            Gdiplus::SolidBrush fill(lit ? theme::color(theme::onaccent) : accent());
+            g.FillPolygon(&fill, star, 10);
+        }
         Hit hit;
         hit.r = RECT{x, y, x + w, y + 21};
         hit.proc = proc;
@@ -1705,21 +1808,53 @@
         } boxes[] = {{L"Sound A", nSoundA}, {L"Sound B", nSoundB}, {L"Output", nOutput}, {L"Mix", nMix},
                      {L"Join", nJoin},       {L"Split", nSplit},     {L"Note", nNote},
                      {L"LFO", nLfo},         {L"Step LFO", nStepLfo}, {L"VST3 effect", nProcess}};
-        const int boxesAt = height - kBottomH - 5 * 23 - 24;
+        const int foot = height - kBottomH + 113; // level with the Output panel's frame
+        const int boxesAt = foot - 5 * 23 - 24;
+        Gdiplus::Pen around(theme::color(theme::edge), 2.f); // search, groups, processes and modules
+        g.DrawRectangle(&around, 3, kTopH + 2, kSideW - 7, foot - kTopH - 2);
         const int rows = std::max(1, (boxesAt - y - 22) / 23);
-        listScroll_ = std::max(0, std::min((int)in.size() - rows, listScroll_));
+        listScroll_ = std::max(0, std::min(((int)in.size() - rows) * 23, listScroll_)); // in pixels
         std::wstring head = find_.empty() ? wide(patchGroup_) : L"Found";
         head += L": " + std::to_wstring(in.size()) + ((int)in.size() > rows ? L" (wheel)" : L"");
         text(g, head, 10, y, kSideW - 16, 18, 11, dim());
         y += 20;
-        for (int i = listScroll_; i < (int)in.size() && i < listScroll_ + rows; i++, y += 23)
-            item(g, 8, y, kSideW - 16, wide(procs()[in[i]].name), in[i], nProcess);
+        const int all = (int)in.size();
+        const bool more = all > rows; // then a bar says so, and can be dragged
+        listBar_ = listThumb_ = RECT{};
+        if (more) scrollBar(g, y, rows, all);
+        // the list moves by pixels: the rows at its top and bottom edge show in part
+        const RECT view = {0, y, kSideW, y + rows * 23 - 2};
+        g.SetClip(Gdiplus::Rect(0, view.top, kSideW, view.bottom - view.top));
+        for (int i = listScroll_ / 23, at = y - listScroll_ % 23; i < all && at < view.bottom; i++, at += 23) {
+            item(g, 8, at, kSideW - (more ? 28 : 16), wide(procs()[in[i]].name), in[i], nProcess);
+            RECT &r = hits_.back().r; // only what is in sight can be clicked
+            r.top = std::max(r.top, view.top), r.bottom = std::min(r.bottom, view.bottom);
+        }
+        g.ResetClip();
         if (in.empty() && find_.empty() && patchGroup_ == "Favourites")
             text(g, L"Right-click a process to add it here.", 10, y, kSideW - 16, 18, 11, dim());
         text(g, L"Modules (double-click or drag)", 10, boxesAt, kSideW - 16, 18, 11, dim());
         for (int i = 0; i < 10; i++)
             item(g, 8 + (i % 2) * 110, boxesAt + 20 + (i / 2) * 23, 108, boxes[i].name, boxes[i].type == nProcess ? vstProc() : -1,
                  boxes[i].type);
+    }
+
+    void scrollBar(Gdiplus::Graphics &g, int top, int rows, int all) {
+        const int x = kSideW - 17, w = 9, tall = rows * 23 - 2;
+        const int thumb = std::max(24, tall * rows / all), room = std::max(1, tall - thumb), last = (all - rows) * 23;
+        const int at = top + (room * listScroll_ + last / 2) / last;
+        listBar_ = RECT{x - 3, top, x + w + 3, top + tall}; // a little wider than it looks, to be easy to hit
+        listThumb_ = RECT{x - 3, at, x + w + 3, at + thumb};
+        Gdiplus::SolidBrush track(theme::color(theme::panel)), handle(accent());
+        g.FillRectangle(&track, x, top, w, tall);
+        g.FillRectangle(&handle, x, at, w, thumb);
+        Hit hit;
+        hit.r = listBar_;
+        hit.slide = [this, top, room, last](int, int y) {
+            const int to = std::max(0, std::min(room, y - listGrab_ - top));
+            listScroll_ = (to * last + room / 2) / room;
+        };
+        hits_.push_back(hit);
     }
 
     std::vector<int> listed() const {
@@ -1824,20 +1959,12 @@
             }
             y += 34;
             int shown = 0;
-            for (size_t k = 0; k < n->link.knobs.size(); k++) {
-                if (!knobShown(n->link, (int)k)) continue;
+            for (size_t k = 0; k < n->link.knobs.size(); k++) { // all of them: there is no More here
                 knobAt(g, n->link, (int)k, x + shown % 3 * 96, y + shown / 3 * 46, 92);
                 shown++;
             }
             if (proc->params.empty()) text(g, L"Nothing to set.", x, y, w, 20, 12, dim());
             y += (shown + 2) / 3 * 46 + 8;
-            if (extras(n->link)) {
-                button(g, x, y - 4, w, 20, moreText(n->link), false, [this, id] {
-                    toggleMore(id);
-                    InvalidateRect(patchWin_, NULL, FALSE);
-                });
-                y += 24;
-            }
         } else {
             if (n->type == nSoundA || n->type == nSoundB) {
                 const int slot = n->type == nSoundA ? kA : kB;
@@ -2114,19 +2241,47 @@
             return;
         }
         HGDIOBJ before = SelectObject(still, patchStill_);
-        if (patchStale_ || canvasStale_) {
+        if (patchStale_ || canvasStale_ || listStale_ || soundsStale_ || inspectorStale_) {
             GdiFlush();
             Gdiplus::Bitmap on(width, height, width * 4, PixelFormat32bppPARGB, (BYTE *)stillBits_);
             Gdiplus::Graphics g(&on);
             if (patchStale_) {
                 paintPatchStill(g, width, height);
-            } else { // only the boxes moved: the rest of the window is as it was
+                listStale_ = soundsStale_ = inspectorStale_ = false;
+            } else if (listStale_) {
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+                Gdiplus::SolidBrush back(theme::color(theme::bg2));
+                g.FillRectangle(&back, 0, kTopH, kSideW, height - kBottomH + 115 - kTopH);
+                std::vector<Hit> kept = hits_; // the window's buttons are made again when the drag ends
+                browser(g, height);
+                hits_.swap(kept);
+            }
+            if (!patchStale_ && soundsStale_) {
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+                Gdiplus::SolidBrush back(theme::color(theme::bg2));
+                g.FillRectangle(&back, (int)canvas_.left, kTopH, (int)(canvas_.right - canvas_.left), kSoundsH);
+                std::vector<Hit> kept = hits_;
+                sounds(g);
+                hits_.swap(kept);
+            }
+            if (!patchStale_ && inspectorStale_) {
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+                Gdiplus::SolidBrush back(theme::color(theme::bg2));
+                g.FillRectangle(&back, (int)canvas_.right, kTopH, width - (int)canvas_.right, (int)canvas_.bottom - kTopH);
+                std::vector<Hit> kept = hits_;
+                inspector(g, width, height);
+                hits_.swap(kept);
+            }
+            if (!patchStale_ && canvasStale_) { // only the boxes moved: the rest of the window is as it was
                 g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
                 g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
                 canvasPicture(g);
             }
             g.Flush(Gdiplus::FlushIntentionSync);
-            patchStale_ = canvasStale_ = false;
+            patchStale_ = canvasStale_ = listStale_ = soundsStale_ = inspectorStale_ = false;
         }
         BitBlt(mem, 0, 0, width, height, still, 0, 0, SRCCOPY);
         SelectObject(still, before);
@@ -2172,12 +2327,19 @@
         case WM_TIMER:
             if (wp == kTipTimer) e->showTip(w);
             return 0;
-        case WM_MOUSELEAVE: e->forgetTip(); return 0;
+        case WM_MOUSELEAVE:
+            e->forgetTip();
+            if (e->hoverCable(-1, -1)) e->repaintCanvas();
+            return 0;
         case WM_MOUSEMOVE:
             e->hover(w, e->drag_ != dragNone || (wp & (MK_LBUTTON | MK_RBUTTON)) ? kNoTip : e->patchTipAt(x, y));
+            if (e->drag_ == dragNone && e->hoverCable(x, y)) e->repaintCanvas();
             if (e->drag_ != dragNone) {
                 e->patchMove(x, y, (wp & MK_SHIFT) != 0);
-                if (e->dragOnCanvas()) e->repaintCanvas();
+                if (e->drag_ == dragList) e->repaintList(), UpdateWindow(w);
+                else if (e->drag_ == dragMark) e->repaintSounds(), UpdateWindow(w);
+                else if (e->drag_ == dragKnob) e->repaintKnob(), UpdateWindow(w);
+                else if (e->dragOnCanvas()) e->repaintCanvas();
                 else e->repaint();
                 if (e->tempoDrag_) UpdateWindow(w); // drawn now, or the next step overtakes it
             }
@@ -2289,10 +2451,14 @@
     int stillW_ = 0, stillH_ = 0;
     void *stillBits_ = nullptr;
     bool patchStale_ = true, doubled_ = false, canvasStale_ = false, needFit_ = true, moved_ = false, placing_ = false, cableBack_ = false;
+    unsigned hotFrom_ = 0, hotTo_ = 0; // the lit cable's two modules, 0 for none
+    int hotOut_ = 0, hotIn_ = 0;
+    bool listStale_ = false, soundsStale_ = false, inspectorStale_ = false;
     RECT canvas_ = {kSideW, kTopH, 900, 600}, map_ = {};
     SIZE patchSize_ = {};
     float zoom_ = 1, panX_ = 0, panY_ = 0, grabX_ = 0, grabY_ = 0, mapScale_ = 1, mapLeft_ = 0, mapTop_ = 0;
     int drag_ = dragNone, dragProc_ = -1, dragType_ = 0, gain_ = 0, cableOut_ = 0, listScroll_ = 0;
+    int listGrab_ = 0; // where in the scroll bar's thumb it is held
     int waveX_ = 0, waveY_ = 0, waveW_ = 1;
     int soundX_[2] = {}, soundW_[2] = {1, 1}; // the pictures of A and B at the top
     bool sideShut_ = false; // the panel on the right

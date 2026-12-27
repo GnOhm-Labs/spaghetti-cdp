@@ -18,7 +18,7 @@
 </style>
 
 <h1>Spaghetti CDP</h1>
-<p class="sub">Manual, version 0.1.5</p>
+<p class="sub">Manual, version 0.1.6</p>
 
 <p>Spaghetti CDP brings the sound tools of the Composers Desktop Project into your DAW, as a VST3 for 64-bit Windows,
 and as a program that runs on its own.
@@ -71,17 +71,17 @@ morphing. A and B must have the same sample rate.</p>
 <h2>4. Choosing processes</h2>
 <p>There are 459 processes, in groups such as Waveset, Extend, Grain, Filter, Pitch and Spectral.</p>
 <table>
-  <tr><td>Scroll a group</td><td>Mouse wheel over the list.</td></tr>
+  <tr><td>Scroll a group</td><td>Mouse wheel over the list, or drag the bar at its right side.</td></tr>
   <tr><td>Search</td><td>Type part of a name in the search box. Enter adds the first one found.</td></tr>
   <tr><td>Read about one</td><td>Click it once. The right side says what it does, lists its settings and marks those that can be moved.</td></tr>
-  <tr><td>Keep a favourite</td><td>Right click it. It is then in the <b>Favourites</b> group.</td></tr>
+  <tr><td>Keep a favourite</td><td>Right click it. It gets a small star, and is then also in the <b>Favourites</b> group.</td></tr>
 </table>
 
 <h2>5. Modules and cables</h2>
 <table>
   <tr><td>Add a module</td><td>Double-click or drag it from the list. With a module chosen, a double-click puts the new one after it. Or double-click an empty spot, type a name and press Enter.</td></tr>
   <tr><td>Put one in between</td><td>Drag it onto a cable.</td></tr>
-  <tr><td>Connect</td><td>Drag between two sockets, starting at either end. Inputs are on the left of a module, outputs on the right. Both take as many cables as you like, and sounds going into one input are added together. Cables cannot make a loop.</td></tr>
+  <tr><td>Connect</td><td>Drag between two sockets, starting at either end. Inputs are the green circles on the left of a module, outputs the red circles on the right. Rest the pointer on a cable to light it and follow where it goes. Both take as many cables as you like, and sounds going into one input are added together. Cables cannot make a loop.</td></tr>
   <tr><td>Cut a cable</td><td>Right click it.</td></tr>
   <tr><td>Choose several</td><td>Drag a frame around them, starting on empty space. Drag one to move them all.</td></tr>
   <tr><td>Move around</td><td>Drag empty space with the right button. The wheel zooms. <b>Fit</b> shows everything, <b>Tidy</b> lines the modules up.</td></tr>
@@ -100,13 +100,13 @@ morphing. A and B must have the same sample rate.</p>
   <tr><td>LFO, Step LFO</td><td>Move knobs. See chapter 7.</td></tr>
   <tr><td>VST3 effect</td><td>One of your own plugins. See chapter 8.</td></tr>
 </table>
-<p>The dot on a module is green when it is rendered, amber when it needs rendering and blue while it works.
+<p>The dot on a module is green when it is rendered, amber when it needs rendering and blue while it works, with the seconds counted on the module.
 <b>Render</b> only redoes what you changed.</p>
 
 <h2>6. Settings and envelopes</h2>
 <p>The settings of the chosen module are on the right. The small arrow on a module opens them on the module as well.</p>
 <table>
-  <tr><td>Drag up or down</td><td>Change the value. Drag slowly to go one step of the number at a time, or fast to travel. Shift always steps.</td></tr><tr><td>Double-click</td><td>Type the value.</td></tr>
+  <tr><td>Drag up or down</td><td>Change the value. Drag slowly for fine changes, or fast to travel. With Shift it goes one step of the number at a time.</td></tr><tr><td>Double-click</td><td>Type the value.</td></tr>
   <tr><td>Mouse wheel</td><td>One step (on the right-hand side).</td></tr>
   <tr><td>Right click</td><td>Back to the default.</td></tr>
   <tr><td>Random</td><td>Random settings.</td></tr>
@@ -114,8 +114,8 @@ morphing. A and B must have the same sample rate.</p>
 </table>
 <h3>More settings</h3>
 <p>Most processes have optional settings of CDP's own, such as <b>skip cycles</b> on Repeat, <b>seed</b> on the
-processes that use chance, or <b>splice ms</b> on the editing ones. <b>More</b>, under a module's settings, shows them
-and <b>Less</b> hides them. The number beside it is how many there are.</p>
+processes that use chance, or <b>splice ms</b> on the editing ones. The right-hand side shows them all. On a module in the patch, <b>More</b> shows them
+and <b>Less</b> hides them; the number beside it is how many there are.</p>
 <figure><img src="manual/more.png" alt="A module with its optional settings open" style="width:42%"></figure>
 <table>
   <tr><td>Left alone</td><td>A setting where it starts is not sent to CDP, which then does as it would without it. So the number shown before you touch it is not always the value CDP uses.</td></tr>
@@ -127,7 +127,9 @@ and <b>Less</b> hides them. The number beside it is how many there are.</p>
 </table>
 <h3>Auto render</h3>
 <p>With <b>Auto</b>, beside <b>Render</b>, switched on, the result is rendered again and played shortly after you change
-something that leads to Output: a knob, an envelope, a cable, a module or a sound. It is off until you turn it on. With long
+something that leads to Output: a knob, an envelope, a cable, a module or a sound. What you are hearing is not
+stopped: the new render takes over from it. While renders are quick (under a second and a half) they follow a knob or an envelope
+point as you drag it; slower ones start when you let go. It is off until you turn it on. With long
 sounds or heavy processes you may prefer to press <b>Render</b> yourself.</p>
 <h3>Max time</h3>
 <p><b>Max time</b> is how long one module may take to render before it is stopped: 30 s, 2 min,
@@ -225,6 +227,7 @@ needs a DAW: recording a track and importing an item. These menus stand in for t
 with CDP.sc by Bjarni Gunnarsson, <a href="https://github.com/bjarnig/CDP.sc">github.com/bjarnig/CDP.sc</a>
 (MIT License, Copyright &copy; 2019&ndash;2026 Bjarni Gunnarsson). This is an unofficial build, not from either of them.</small></p>
 <p><small><b>Made by GnOhm-Labs together with Claude Code</b>, Anthropic's AI coding tool.</small></p>
+<p><small>Testing and ideas: Vagelis Mitsioulis.</small></p>
 <p><small>Spaghetti CDP &copy; 2026 GnOhm-Labs, MIT License. Built with the VST 3 SDK by Steinberg, MIT License.
 VST is a registered trademark of Steinberg Media Technologies GmbH.</small></p>
 </html>

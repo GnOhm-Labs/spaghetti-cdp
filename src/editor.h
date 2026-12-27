@@ -1,7 +1,7 @@
 // The editor window: plain Win32, drawn with GDI+.
 #pragma once
 
-#define SPAGHETTI_VERSION "0.1.5" // the one place it is written for the program; installer.nsi has its own
+#define SPAGHETTI_VERSION "0.1.6" // the one place it is written for the program; installer.nsi has its own
 #include <windows.h>
 #include <windowsx.h>
 #include <objidl.h>
@@ -1001,7 +1001,7 @@ class Editor : public Steinberg::CPluginView {
             if (l.knob == held.knob) take(e, l);
 
         const int y = height - 34, w = std::min(80, (width - 28) / 9);
-        const bool busy = model_.rendering(), playing = head >= 0;
+        const bool busy = showsStop(), playing = head >= 0;
         button(g, width - 14 - 3 * w - 8, y, w, 24, playing ? L"Stop" : L"Play", false, [this, playing] {
             if (playing) model_.silence();
             else model_.audition(model_.sound(kOut) ? kOut : kA); // the result, once there is one
@@ -1598,6 +1598,7 @@ class Editor : public Steinberg::CPluginView {
                 e->themeSeen_ = theme::current();
                 e->repaint();
             }
+            e->countRender(GetTickCount64());
             if (int slot; e->head_ != e->model_.playing(slot) + 2 * slot) {
                 e->head_ = e->model_.playing(slot) + 2 * slot;
                 InvalidateRect(w, NULL, FALSE); // not redraw(): only the line has moved
@@ -1655,6 +1656,10 @@ class Editor : public Steinberg::CPluginView {
     Host &host_;
     HWND window_ = NULL;
     int themeSeen_ = theme::current();
+    // how long the module being rendered has been at it, for its own line of text
+    unsigned timed_ = 0;
+    ULONGLONG timedFrom_ = 0;
+    int timedSeconds_ = 0;
     ULONG_PTR token_ = 0;
     std::vector<Hit> hits_;
     int resume_ = -1; // what an envelope edit silenced

@@ -8,6 +8,8 @@
     std::atomic<int> maxTime{600}; // seconds a box may take to render; 0: no limit
     std::atomic<double> carryOn{0}; // seconds into the next render that playing picks up at
     std::atomic<double> carryShare{-1}; // or, from 0, how far through it, whatever its length turns out to be
+    std::atomic<unsigned long long> began{0}; // when the latest patch render started, and how long
+    std::atomic<unsigned> took{0};            // the latest good one took, both in milliseconds
     std::atomic<bool> keepPlace{false}; // a new render of what is playing goes on from where the old one was
 
     unsigned freshId() { return ++ids_; }
@@ -172,6 +174,7 @@
         const std::wstring helper = host;
         cancel_ = false;
         busy_ = true;
+        began = GetTickCount64();
         say("Rendering the patch...");
         worker_ = std::thread([this, order, prints, a, b, copy, dir, name, target, bpm, helper] {
             std::string error, missing, ran;
@@ -318,17 +321,14 @@
                 const bool final = copy.node(target)->type == nOutput;
                 const int slot = final ? kOut : kHear;
                 heard = target;
-                if (keepPlace) { // asked before the old sound is taken away, which stops it
-                    int now;
-                    const float at = playing(now);
-                    if (at >= 0 && now == slot)
-                        if (const auto was = sound(now)) from = at * was->seconds();
-                }
-                put(slot, *result, name);
+                // what is being heard is not stopped: the new render takes over from it
+                const bool carried = takeOver(slot, *result, name, keepPlace, from);
+                if (!carried) put(slot, *result, name);
                 say(std::string(final ? "Done: " : "Playing that module. ") + (final ? name : std::string()) +
                     "  (" + std::to_string(computed) + (computed == 1 ? " process" : " processes") + " run)" +
                     (held ? "  A setting was held at CDP's limit." : "") + missing);
-                audition(slot, from);
+                if (!carried) audition(slot, from);
+                took = (unsigned)(GetTickCount64() - began);
             } else {
                 say(error.empty() ? "Nothing came out." : error);
                 if (error != "Stopped.") trouble((error.empty() ? "Nothing came out." : error) + (ran.empty() ? "" : "\n          command: " + ran));

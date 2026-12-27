@@ -614,6 +614,24 @@ static void autoTest(const std::string &dir) {
     editor->autoTick(6000), editor->autoTick(6500);
     wait(m);
     CHECK(m.runs.load() > runs); // a knob moved
+    { // a new render takes over from the one being heard: it is not stopped and started again
+        m.prepare(48000);
+        m.loop = true;
+        m.audition(kOut);
+        std::vector<float> l(4800), r(4800);
+        m.process(nullptr, nullptr, l.data(), r.data(), 4800);
+        const double was = m.playhead() * m.sound(kOut)->seconds();
+        Sound other = *m.sound(kOut);
+        CHECK(!m.takeOver(kHear, other, "", true, 0)); // not what is playing
+        CHECK(m.takeOver(kOut, other, "again", true, 0));
+        m.process(nullptr, nullptr, l.data(), r.data(), 4800);
+        CHECK(std::fabs(m.playhead() * m.sound(kOut)->seconds() - was - 0.1) < 0.01); // from where it was
+        CHECK(m.takeOver(kOut, other, "again", false, 0));
+        m.process(nullptr, nullptr, l.data(), r.data(), 480);
+        CHECK(m.playhead() * m.sound(kOut)->seconds() < 0.05);
+        m.silence();
+        m.loop = false;
+    }
     { // letting go of the mouse does not wait for the next tick
         const int had = m.runs.load();
         m.patch.node(x)->link.knobs[0] = 0.5f * m.patch.node(x)->link.knobs[0] + 0.2f;
@@ -1866,6 +1884,57 @@ int main(int argc, char **argv) {
         DeleteFileW(file.c_str());
         DeleteFileW(log.c_str());
         vst::extraFolder().clear();
+    }
+
+    { // the list's scroll bar: dragged to the end and back, and not there when everything fits
+        Plugin *bp = new Plugin();
+        bp->initialize(nullptr);
+        Editor *be = new Editor(bp->model(), *bp);
+        be->openPatch();
+        patchPicture(*be, nullptr, 1500, 900);
+        const RECT bar = be->listBar_, thumb = be->listThumb_;
+        CHECK(bar.bottom > bar.top && thumb.top == bar.top && be->listAt() == 0);
+        const int x = (bar.left + bar.right) / 2;
+        be->patchDown(x, thumb.top + 3, false, false);
+        be->patchMove(x, 2000, false);
+        patchPicture(*be, nullptr, 1500, 900);
+        const int end = be->listAt();
+        CHECK(end > 0 && be->listThumb_.bottom == bar.bottom);
+        be->patchMove(x, -500, false);
+        be->patchUp(x, -500);
+        patchPicture(*be, nullptr, 1500, 900);
+        CHECK(be->listAt() == 0);
+        be->patchDown(x, bar.bottom - 2, false, false); // a press on the track goes there
+        be->patchUp(x, bar.bottom - 2);
+        patchPicture(*be, nullptr, 1500, 900);
+        CHECK(be->listAt() == end);
+        be->setSearch(L"telescope");
+        patchPicture(*be, nullptr, 1500, 900);
+        CHECK(be->listBar_.bottom == 0);
+        { // the cable under the mouse is lit, none is where there is no cable
+            Model &bm = bp->model();
+            bm.patch = Patch();
+            const unsigned one = bm.addNode(nSoundA, -1, 0, 0), two = bm.addNode(nOutput, -1, 500, 120);
+            CHECK(bm.patch.connect(one, 0, two, 0));
+            patchPicture(*be, nullptr, 1500, 900);
+            const POINT on = be->cableMiddle(0);
+            CHECK(be->hotCable() == -1 && be->hoverCable(on.x, on.y) && be->hotCable() == 0);
+            CHECK(!be->hoverCable(on.x, on.y));
+            patchPicture(*be, nullptr, 1500, 900);
+            CHECK(be->hoverCable(on.x, on.y - 60) && be->hotCable() == -1);
+        }
+        bp->model().working = 7; // a long render counts its seconds on its own module
+        be->countRender(1000);
+        CHECK(be->renderingText(7) == L"rendering...");
+        be->countRender(46000);
+        CHECK(be->renderingText(7) == L"rendering... 45 s" && be->renderingText(8) == L"rendering...");
+        be->countRender(66000);
+        CHECK(be->renderingText(7) == L"rendering... 1 min 05 s");
+        bp->model().working = 0;
+        be->countRender(67000);
+        CHECK(be->renderingText(7) == L"rendering...");
+        be->release();
+        bp->release();
     }
 
     { // every scheme draws both views in its own background; the one picked before is put back

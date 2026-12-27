@@ -152,7 +152,7 @@ int wmain(int argc, wchar_t **argv) {
             m.level = level;
             draw();
         }
-        { // a knob: slowly goes a step at a time, a double-click takes a typed value
+        { // a knob: follows a slow mouse gently and without steps, a double-click takes a typed value
             Model &m = app.plugin_->model();
             unsigned id = 0;
             for (const Node &n : m.patch.nodes)
@@ -175,10 +175,24 @@ int wmain(int argc, wchar_t **argv) {
             CHECK(!asked.empty() && std::fabs(plain() - answer) < 0.01);
             const double before_ = plain();
             e->patchDown(k.x, k.y, false, false);
+            const float turned = m.patch.node(id)->link.knobs[0];
             for (int i = 1; i <= 15; i++) e->patchMove(k.x, k.y - i, false); // 15 pixels, slowly
+            { // with Auto on a quick render does not wait for the knob to be let go
+                const bool was = e->autoRender();
+                for (int i = 0; i < 1000 && m.rendering(); i++) Sleep(20);
+                m.took = 0;
+                const unsigned long long before = m.began;
+                Sleep(20);
+                e->setAutoRender(true);
+                e->autoTick(GetTickCount());
+                CHECK(m.began > before);
+                for (int i = 0; i < 1000 && m.rendering(); i++) Sleep(20);
+                printf("live render while dragging: %u ms (%s)\n", m.took.load(), m.status().c_str());
+                e->setAutoRender(was);
+            }
             e->patchUp(k.x, k.y - 15);
             printf("knob %s: typed %g, slow drag of 15 px -> %g\n", q.name, before_, plain());
-            CHECK(plain() > before_ && plain() - before_ < 3.5);
+            CHECK(std::fabs(m.patch.node(id)->link.knobs[0] - turned - 0.015f) < 0.001f);
             answer = 1e9; // past the end: the end
             e->patchDown(k.x, k.y, false, true);
             CHECK(std::fabs(plain() - q.high) < 0.01 * std::max(1.0, q.high));
