@@ -10,6 +10,12 @@ Version 0.1.6, an early build. Unofficial: not made or endorsed by the Composers
 
 ![The patcher: a sound split through two processes, mixed and sent to the Output](docs/screenshots/patcher.png)
 
+## Download
+
+Get **Spaghetti-CDP-Setup-0.1.6.exe** from the [releases page](https://github.com/GnOhm-Labs/spaghetti-cdp/releases)
+(64-bit Windows). The installer lets you choose the VST3, the standalone program, or both. It is not code-signed,
+so Windows may warn you: choose **More info**, then **Run anyway**, if you trust where you got it.
+
 ## What it is
 
 The [Composers Desktop Project](https://www.composersdesktop.com/) (CDP) is a large set of programs for
@@ -29,6 +35,7 @@ them, press **Render**, and drag the result to your DAW's track. It is **not** a
 - **Sound A and B**: load, drop or record; pick a part of the file by dragging across it.
 - **Listening**: hear any module on its own, loop, play from MIDI, level meter and fader on the Output.
 - **Capture**: a rolling copy of the last two minutes you heard; pick a part and drag it to a track.
+- **Small screens**: hide the sample boxes or the Capture box to give the patch more room.
 - **Auto render** that keeps the sound going while you change things.
 - **Results**: drag to a track, save as WAV, or send back to Sound A for another pass.
 - **In Reaper**: import the selected item, and save renders with the project.
