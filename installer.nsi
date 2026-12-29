@@ -1,7 +1,7 @@
 ; makensis installer.nsi   (after ninja -C build)
 Unicode true
 !define NAME "Spaghetti CDP"
-!define VERSION "0.1.7"
+!define VERSION "0.1.8"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 !include "MUI2.nsh"
 !include "x64.nsh"

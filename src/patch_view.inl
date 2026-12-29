@@ -653,12 +653,16 @@
     // quick renders keep up with the drag; slow ones wait until it is let go
     static constexpr unsigned kLive = 1500; // ms
     bool playWhenMade_ = false; // Space was pressed with nothing rendered
+    bool updateShown_ = false;  // the top bar was drawn with the update button
+    RECT updateBox_ = {};       // where that button is
     void autoTick(DWORD now) {
+        if (!updateShown_ && !update::newer().empty()) updateShown_ = true, repaint(); // the answer came in
         if (playWhenMade_ && !model_.rendering()) {
             playWhenMade_ = false;
             const auto out = model_.sound(kOut);
             if (out && !out->empty() && model_.playhead() < 0) model_.audition(kOut);
         }
+        if (mutateStep()) return;
         if (!auto_ || model_.rendering() || model_.recording()) return;
         const bool live = turning() && model_.took < kLive;
         if (!live && (drag_ != dragNone || GetCapture())) return;
@@ -971,13 +975,17 @@
         panX_ = (w - (r - l) * zoom_) / 2 - l * zoom_;
         panY_ = (h - (b - t) * zoom_) / 2 - t * zoom_;
     }
-    // a chain of two to four processes picked at random, between Sound A and the Output. The
+    // processes picked at random between Sound A and the Output: a chain, or about every other
+    // time two or three side by side into a Mix, with perhaps one before and one after. The
     // next press takes its own modules away again and makes another; Undo goes back
-    void mutate() {
-        const auto a = model_.sound(kA);
-        if (!a || a->empty()) {
-            model_.say("Load or record a sound into A first, then press Mutate.");
-            return;
+    void mutate(bool again = false) {
+        auto a = model_.sound(kA);
+        if (!a || a->empty()) { // nothing to work on yet: ask for a sound, and go on with it
+            model_.say("Mutate works on Sound A: choose a sound for it.");
+            wchar_t file[MAX_PATH] = L"";
+            if (askFile(file, false)) loadByUser(kA, file);
+            a = model_.sound(kA);
+            if (!a || a->empty()) return;
         }
         std::vector<int> pool;
         for (const char *key : kMutable) {
@@ -985,7 +993,7 @@
             if (i >= 0) pool.push_back(i);
         }
         if (pool.empty()) return;
-        pushUndo();
+        if (!again) pushUndo(), mutateTries_ = 6; // a chain that fails is replaced, this many times
         Patch &p = model_.patch;
         for (unsigned id : mutated_) p.remove(id);
         mutated_.clear();
@@ -999,37 +1007,106 @@
         float top = p.node(source)->y; // below whatever already lies to the right of A
         for (const Node &n : p.nodes)
             if (n.type != nSoundA && n.type != nOutput && n.x + kBoxW > left + kBoxW) top = std::max(top, n.y + boxHeight(n) + 30);
-        const int count = 2 + (int)(random_() % 3);
-        if (!out) out = model_.addNode(nOutput, -1, left + (count + 1) * (kBoxW + 48), top);
-        for (size_t i = p.cables.size(); i-- > 0;) // only the new chain is heard
+        const bool side = random_() % 2 == 0; // side by side, or one chain
+        const int before = side ? (int)(random_() % 2) : 2 + (int)(random_() % 3);
+        const int rows = side ? 2 + (random_() % 3 == 0 ? 1 : 0) : 0;
+        if (!out) out = model_.addNode(nOutput, -1, left + 5 * (kBoxW + 48), top);
+        for (size_t i = p.cables.size(); i-- > 0;) // only what is new is heard
             if (p.cables[i].to == out) p.cables.erase(p.cables.begin() + i);
         std::uniform_real_distribution<float> lean(-0.2f, 0.2f);
-        unsigned last = source;
         std::string names;
-        for (int i = 0; i < count; i++) {
+        auto along = [&](int column) { return left + column * (kBoxW + 48); };
+        // one process after `from`; `link` is what stands before its name in the message
+        auto add = [&](unsigned from, float x, float y, const char *link) {
             const int which = pool[random_() % pool.size()];
-            const unsigned id = model_.addNode(nProcess, which, left + (i + 1) * (kBoxW + 48), top);
+            const unsigned id = model_.addNode(nProcess, which, x, y);
             Node *n = p.node(id);
             for (size_t k = 0; k < n->link.knobs.size(); k++) { // near the defaults, where they are known to work
                 const Param q = knobParam(n->link, (int)k);
                 if (!q.extra && q.scale != Choice) n->link.knobs[k] = std::max(0.f, std::min(1.f, n->link.knobs[k] + lean(random_)));
             }
+            mutateEnvelope(n->link);
             n->folded = true;
-            p.connect(last, 0, id, 0);
-            last = id;
+            p.connect(from, 0, id, 0);
             mutated_.push_back(id);
-            names += (i ? ", " : "") + std::string(procs()[which].name);
+            names += std::string(names.empty() ? "" : link) + procs()[which].name;
+            return id;
+        };
+        unsigned last = source;
+        int column = 0;
+        for (int i = 0; i < before; i++) last = add(last, along(++column), top, ", ");
+        if (side) {
+            std::vector<unsigned> ends;
+            float y = top;
+            int longest = 0;
+            for (int row = 0; row < rows; row++) {
+                const int length = 1 + (int)(random_() % 2);
+                unsigned at = last;
+                float tall = 0;
+                for (int i = 0; i < length; i++) {
+                    at = add(at, along(column + 1 + i), y, i ? ", " : row ? " beside " : ", then ");
+                    tall = std::max(tall, (float)boxHeight(*p.node(at)));
+                }
+                ends.push_back(at);
+                longest = std::max(longest, length);
+                y += tall + 30;
+            }
+            column += longest + 1;
+            last = model_.addNode(nMix, -1, along(column), top);
+            mutated_.push_back(last);
+            for (size_t i = 0; i < ends.size(); i++) p.connect(ends[i], 0, last, (int)i);
+            names += ", mixed";
+            if (random_() % 2) last = add(last, along(++column), top, ", then ");
         }
         Node *end = p.node(out);
-        end->x = left + (count + 1) * (kBoxW + 48), end->y = top;
+        end->x = along(column + 1), end->y = top;
         p.connect(last, 0, out, 0);
         needFit_ = true;
         select(0);
         model_.say("Mutation: " + names + ". Press Mutate for another, or Undo.");
         host_.dirty();
-        if (!auto_) model_.renderPatch();
+        mutatePrint_ = outputPrint(), mutateSent_ = false;
+        mutateStep();
     }
     std::vector<unsigned> mutated_; // the modules the last Mutate made
+    // about every other module that can gets one or two of its settings moving: an envelope of
+    // three to six points that stays around where the knob stands
+    void mutateEnvelope(Link &l) {
+        std::vector<int> can;
+        for (size_t k = 0; k < l.knobs.size(); k++)
+            if (knobMoves(l, (int)k) && !knobParam(l, (int)k).extra) can.push_back((int)k);
+        if (can.empty() || random_() % 2) return;
+        std::shuffle(can.begin(), can.end(), random_);
+        can.resize(std::min(can.size(), (size_t)(1 + random_() % 2)));
+        std::uniform_real_distribution<float> away(-0.35f, 0.35f), curve(-3.f, 3.f);
+        l.curves.resize(l.knobs.size());
+        for (int k : can) {
+            const int points = 3 + (int)(random_() % 4);
+            Curve c;
+            for (int i = 0; i < points; i++)
+                c.push_back({(float)i / (points - 1), std::max(0.f, std::min(1.f, l.knobs[k] + away(random_))),
+                             random_() % 2 ? curve(random_) : 0.f});
+            l.curves[k] = c;
+        }
+    }
+    int mutateTries_ = 0;           // chains still to try, while the last one is not yet heard
+    uint64_t mutatePrint_ = 0;
+    bool mutateSent_ = false;
+  public:
+    // renders the new chain and, where a module in it cannot take the sound, makes another.
+    // True while there is more to wait for
+    bool mutateStep() {
+        if (!mutateTries_) return false;
+        if (model_.rendering()) return true;
+        std::map<unsigned, uint64_t> memo;
+        const unsigned out = autoTarget();
+        if (outputPrint() != mutatePrint_ || model_.state(out, memo) == Model::boxDone) mutateTries_ = 0; // heard, or changed by hand
+        else if (!mutateSent_) mutateSent_ = true, autoDone_ = mutatePrint_, model_.renderPatch(out);
+        else if (model_.stopped() || !--mutateTries_) mutateTries_ = 0;
+        else mutate(true);
+        return mutateTries_ != 0;
+    }
+  private:
   public:
     void pressMutate() { mutate(); } // for the tests and the manual's pictures
   private:
@@ -2110,8 +2187,24 @@
             x += 85;
         }
         x += narrow ? 0 : 8;
-        toolsUp_ = width - 8 - kToolsW - x >= 50; // with room left for the patch's name
-        const int upTo = toolsUp_ ? width - 8 - kToolsW : width - 8;
+        update::start(SPAGHETTI_VERSION);
+        const std::string newer = update::newer();
+        updateShown_ = !newer.empty();
+        // the update button is shorter where the row is full, so that the tools stay up for longer
+        const int room = width - 8 - kToolsW - x;
+        toolsUp_ = room >= 50 + (updateShown_ ? 72 + 8 : 0); // with room left for the patch's name
+        const bool small = narrow || (toolsUp_ && room < 50 + 136 + 8);
+        const int news = updateShown_ ? (small ? 72 : 136) : 0;
+        int upTo = toolsUp_ ? width - 8 - kToolsW : width - 8;
+        updateBox_ = RECT{};
+        if (news && upTo - x >= news + 8) { // at the right end, before the tools
+            upTo -= news + 5;
+            updateBox_ = RECT{upTo, 9, upTo + news, 35};
+            button(g, upTo, 9, news, 26, small ? L"Update" : L"New update ready", true, [this, newer] {
+                model_.say("Spaghetti CDP " + newer + " is out: its download page is opening.");
+                ShellExecuteW(NULL, L"open", update::kPage, NULL, NULL, SW_SHOWNORMAL);
+            });
+        }
         { // the patch's name, which drops down the saved ones: wide, in the middle of what is left
             const int room = upTo - x - 16;
             const int w = std::min(420, room);

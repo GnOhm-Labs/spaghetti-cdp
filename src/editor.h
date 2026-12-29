@@ -1,7 +1,7 @@
 // The editor window: plain Win32, drawn with GDI+.
 #pragma once
 
-#define SPAGHETTI_VERSION "0.1.7" // the one place it is written for the program; installer.nsi has its own
+#define SPAGHETTI_VERSION "0.1.8" // the one place it is written for the program; installer.nsi has its own
 #include <windows.h>
 #include <windowsx.h>
 #include <objidl.h>
@@ -21,6 +21,7 @@ using std::min;
 #include <random>
 
 #include "mutate_list.h"
+#include "update.h"
 #include "public.sdk/source/common/pluginview.h"
 #include "model.h"
 #include "report.h"

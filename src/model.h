@@ -391,6 +391,7 @@ class Model {
     // rendering
 
     bool rendering() const { return busy_; }
+    bool stopped() const { return cancel_; } // the last render was ended with Stop
 
     void render() {
         if (busy_) return;

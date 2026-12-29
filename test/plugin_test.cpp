@@ -839,12 +839,32 @@ static void autoTest(const std::string &dir) {
         CHECK(vst::find("Zz Folder Test.vst3").empty() && vst::userFolders() == mine);
         RemoveDirectoryW(one.c_str()), RemoveDirectoryW(folder.c_str());
     }
+    { // the update button: only for a higher number, and only then in the top bar
+        CHECK(update::isNewer("v0.1.10", "0.1.9") && update::isNewer("0.2.0", "0.1.9"));
+        CHECK(!update::isNewer("v0.1.8", "0.1.8") && !update::isNewer("v0.1.7", "0.1.8") && !update::isNewer("v9<x>", "0.1.8"));
+        CHECK(update::newer().empty());
+    }
     { // Mutate: a new chain each time, in place of the last one
         const Patch before = m.patch;
         editor->pressMutate();
         const size_t first = m.patch.nodes.size();
         for (int i = 0; i < 6; i++) editor->pressMutate();
-        CHECK(m.patch.nodes.size() <= first + 2 && m.patch.nodes.size() + 2 >= first);
+        CHECK(m.patch.nodes.size() <= before.nodes.size() + 10 && first <= before.nodes.size() + 10); // none pile up
+        int heard = 0, mixed = 0, moving = 0; // a chain that fails is replaced, so each press ends in a sound
+        for (int i = 0; i < 30; i++) {
+            editor->pressMutate();
+            while (editor->mutateStep()) Sleep(10);
+            unsigned out = 0;
+            for (const Node &n : m.patch.nodes)
+                if (n.type == nOutput) out = n.link.id;
+                else if (n.type == nMix) mixed++;
+                else
+                    for (const Curve &c : n.link.curves) moving += !c.empty();
+            std::map<unsigned, uint64_t> memo;
+            heard += m.state(out, memo) == Model::boxDone;
+        }
+        printf("mutations heard: %d of 30, side by side: %d, envelopes: %d\n", heard, mixed, moving);
+        CHECK(heard == 30 && mixed > 0 && mixed < 30 && moving > 0);
         m.patch = before;
     }
     { // the dot at the top of a module switches it off and on
@@ -881,6 +901,7 @@ static void autoTest(const std::string &dir) {
 }
 
 int main(int argc, char **argv) {
+    cdp::update::state().off = true; // tests ask nobody for updates
     setvbuf(stdout, NULL, _IONBF, 0); // a crash must not take the failed checks with it
     if (argc < 2) return 2;
     const std::string dir = argv[1];

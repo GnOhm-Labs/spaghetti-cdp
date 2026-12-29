@@ -23,7 +23,7 @@ add_library(sdk OBJECT
 target_include_directories(sdk PUBLIC ${VST3_SDK})
 target_compile_definitions(sdk PUBLIC RELEASE=1 NDEBUG _WIN32_WINNT=0x0A00)
 
-set(LIBS gdiplus ole32 comdlg32 shell32 uuid)
+set(LIBS gdiplus ole32 comdlg32 shell32 uuid winhttp)
 set(VST3_OUT "L:/VST3-Test" CACHE PATH "the one folder the DAW scans for test plugins")
 set(BUNDLE "${VST3_OUT}/Spaghetti CDP.vst3/Contents")
 

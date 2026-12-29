@@ -1,5 +1,14 @@
 # What has been added
 
+## 0.1.8
+
+- A **New update ready** button in the top bar when a newer release is out. It opens the download page. To know,
+  the program asks GitHub for the latest version number when its window is first opened.
+- **Mutate** with nothing in Sound A now asks for a sound, where it only wrote a line at the bottom.
+- A chain Mutate makes that cannot take the sound is replaced with another one by itself.
+- Mutate also builds side by side patches: two or three branches into a Mix.
+- Mutate sometimes draws random envelopes, so a setting changes while the sound plays.
+
 ## 0.1.7
 
 ### New

@@ -108,6 +108,7 @@ template <class Draw> static void save(const std::string &path, int width, int h
 }
 
 int main(int argc, char **argv) {
+    cdp::update::state().off = true; // tests ask nobody for updates
     if (argc < 3) return printf("usage: manual-shots <cdp folder> <output folder>\n"), 2;
     const std::string dir = argv[1], out = std::string(argv[2]) + "/";
     Gdiplus::GdiplusStartupInput in;

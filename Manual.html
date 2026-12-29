@@ -20,7 +20,7 @@
 </style>
 
 <h1>Spaghetti CDP</h1>
-<p class="sub">Manual, version 0.1.7</p>
+<p class="sub">Manual, version 0.1.8</p>
 
 <p>Spaghetti CDP puts the sound tools of the Composers Desktop Project (CDP) into a patcher. You load a sound, place
 processes on a canvas, pull cables between them and press <b>Render</b>, and it writes a new sound. It comes as a VST3
@@ -39,20 +39,19 @@ a short sound it can still feel close to playing.</p>
 
 <h2 class="page">1. What is new</h2>
 <div class="new">
-<h3>New modules</h3>
-<ul><li><b>Wavetable</b>: a wave cut from the sound, looped as an oscillator.</li>
-<li><b>Wavetable morph</b>: a wave from A and one from B, swept from one to the other.</li>
-<li><b>Waveset sequencer</b>: short waves from along the sound, played as a melody and rhythm.</li></ul>
-<h3>Patching</h3>
-<ul><li><b>Mutate</b> builds a random chain between Sound A and the Output.</li>
-<li>The dot at the top of a module switches it off and on. A bypassed module is greyed and shows no wave.</li>
-<li>After <b>Clear render</b>, Auto renders again; with nothing rendered, <b>Space</b> renders and plays.</li></ul>
-<h3>VST3 effects</h3>
-<ul><li><b>Add plugin folder...</b> for plugins kept outside the standard folders.</li>
-<li>Beat and bar position are sent to the plugin, and short renders are two to three times faster.</li>
-<li>A plugin running on its own clock no longer starts render after render.</li></ul>
-<h3>Fixes</h3>
-<ul><li>Spectral Scatter and the waveset modules stop less often, and Space modules take mono sounds.</li></ul>
+<h3>Updates</h3>
+<ul><li><b>New update ready</b> appears in the top bar when a newer version is out, and opens its download page. To
+know, the program asks GitHub for the latest version number when its window is first opened. Nothing is downloaded or
+installed by itself.</li></ul>
+<h3>Mutate</h3>
+<ul><li>Also builds side by side patches: two or three branches into a <b>Mix</b>.</li>
+<li>Sometimes draws random envelopes, so a setting changes while the sound plays.</li>
+<li>A patch that cannot take the sound is replaced with another one by itself.</li>
+<li>With nothing in A, it asks for a sound.</li></ul>
+<h3>New in 0.1.7</h3>
+<ul><li><b>Wavetable</b>, <b>Wavetable morph</b> and <b>Waveset sequencer</b>: waves cut from your sounds, played.</li>
+<li>The dot at the top of a module switches it off and on.</li>
+<li><b>Add plugin folder...</b> for your own VST3 effects, which also get beat and bar position and render faster.</li></ul>
 </div>
 
 <h2>2. Installing</h2>
@@ -172,9 +171,11 @@ plays them as notes. <b>melody</b>, <b>scale</b>, <b>root note</b> and <b>octave
 <b>rhythm</b> and <b>gate</b> the timing; <b>seed</b> gives another random melody.</p>
 
 <h3>Mutate</h3>
-<p>With a sound in A, press <b>Mutate</b> at the top right of the patch. It puts two to four processes picked at random
-between Sound A and the Output. Press again for another: the last mutation is taken away first. <b>Undo</b> goes back.
-Not every chain works with every sound; if one stops with a message, press again.</p>
+<p>Press <b>Mutate</b> at the top right of the patch. It puts processes picked at random between Sound A and the Output:
+sometimes a chain of two to four, sometimes two or three branches side by side into a Mix. Some of them get
+random envelopes (press <b>ENV</b> on a module to see and change one). With nothing in A it asks
+for a sound first. Press again for another: the last mutation is taken away. <b>Undo</b> goes back.
+If a module cannot take the sound, Mutate tries another patch by itself.</p>
 
 <h2>9. Settings</h2>
 <p>The settings of the chosen module are on the right. The small arrow on a module opens them on the module too.</p>

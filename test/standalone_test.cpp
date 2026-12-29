@@ -19,6 +19,7 @@ static void pump(DWORD ms) {
 }
 
 int wmain(int argc, wchar_t **argv) {
+    cdp::update::state().off = true; // tests ask nobody for updates
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc < 2) return 2;
     const std::wstring work = argv[1];

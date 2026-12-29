@@ -6,13 +6,13 @@ A VST3 plugin and a standalone program for 64-bit Windows, by GnOhm-Labs and Vag
 **Made together with [Claude Code](https://claude.com/claude-code):** the ideas, the choices and the testing
 are GnOhm-Labs'; Claude, Anthropic's AI, wrote the code with me.
 
-Version 0.1.7, an early build. Unofficial: not made or endorsed by the Composers Desktop Project.
+Version 0.1.8, an early build. Unofficial: not made or endorsed by the Composers Desktop Project.
 
 ![The patcher: a sound split through two processes, mixed and sent to the Output](docs/screenshots/patcher.png)
 
 ## Download
 
-Get **Spaghetti-CDP-Setup-0.1.7.exe** from the [releases page](https://github.com/GnOhm-Labs/spaghetti-cdp/releases)
+Get **Spaghetti-CDP-Setup-0.1.8.exe** from the [releases page](https://github.com/GnOhm-Labs/spaghetti-cdp/releases)
 (64-bit Windows). The installer lets you choose the VST3, the standalone program, or both.
 
 > **Windows will probably warn you.** The installer is not code-signed, so you may see *"Windows protected your PC"*.
@@ -70,6 +70,7 @@ The full guide is [Manual.pdf](Manual.pdf), and what changed is in [CHANGELOG.md
 
 ## Known limits
 
+- When its window is first opened, it asks GitHub for the number of the latest release, to show an update button.
 - Windows only. The installer is not code-signed, so Windows warns before running it.
 - Filter banks can clip at low Q ([details](docs/cdp-changes.md#filter-banks-clip-at-low-q-2026-12-26)).
 - **Spin stereo** and **Gather to stereo** need a stereo input.
