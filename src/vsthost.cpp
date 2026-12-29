@@ -203,10 +203,14 @@ bool block(Loaded &p, const Sound *in, size_t at, int frames, Sound *out, double
         }
     }
     ProcessContext context = {};
-    context.state = ProcessContext::kPlaying | ProcessContext::kTempoValid | ProcessContext::kTimeSigValid;
+    context.state = ProcessContext::kPlaying | ProcessContext::kTempoValid | ProcessContext::kTimeSigValid |
+                    ProcessContext::kProjectTimeMusicValid | ProcessContext::kBarPositionValid | ProcessContext::kContTimeValid;
     context.sampleRate = rate;
-    context.projectTimeSamples = (TSamples)at;
+    context.projectTimeSamples = context.continousTimeSamples = (TSamples)at;
     context.tempo = bpm;
+    // beat and bar count from the start of the sound, so a render does not depend on where it is used
+    context.projectTimeMusic = at / (double)rate * bpm / 60; // in quarter notes
+    context.barPositionMusic = std::floor(context.projectTimeMusic / 4) * 4;
     context.timeSigNumerator = context.timeSigDenominator = 4;
     ProcessData d;
     d.processMode = kOffline;
@@ -350,7 +354,7 @@ int render(wchar_t **a) { // plugin class state in out tail bpm moves
     const size_t late = p.processor->getLatencySamples(); // what comes out late is moved back
     if (late > (size_t)rate * 20) return fail("The plugin's delay is too long.");
     const size_t total = in.frames() + (size_t)(tail * rate) + late;
-    pump(600);
+    pump(150); // long enough for that, and the most of a short render's time when it was 600
     Sound out;
     out.rate = in.rate;
     out.ch.resize(std::min(2, p.outCh));
@@ -376,6 +380,19 @@ struct Window : public IPlugFrame {
     std::string kept;
     ParameterChanges changes;
     int ticks = 0;
+    // Some plugins run on a clock and change their saved settings by themselves, which would
+    // start a render again and again. So settings are only taken after the person has used
+    // the window. (Hidden, for the tests, there is nobody: every change is taken.)
+    bool hidden = false, used = false;
+    ULONGLONG usedAt = 0;
+    void touched() { used = true, usedAt = GetTickCount64(); }
+    void watch() { // a button held over one of this process's windows, menus of the plugin's included
+        if (!((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000)) return;
+        POINT at;
+        DWORD owner = 0;
+        if (GetCursorPos(&at)) GetWindowThreadProcessId(WindowFromPoint(at), &owner);
+        if (owner == GetCurrentProcessId()) touched();
+    }
     void note(const std::map<ParamID, ParamValue> &turned) { // for the box to follow, or to take up
         std::string lines;
         for (auto &t : turned)
@@ -428,10 +445,11 @@ struct Window : public IPlugFrame {
             int32 index = 0, point = 0;
             if (IParamValueQueue *q = changes.addParameterData(t.first, index)) q->addPoint(0, t.second, point);
         }
-        if (!turned.empty()) note(turned);
+        watch();
+        if (!turned.empty() && (hidden || (usedAt && GetTickCount64() - usedAt < 3000))) note(turned);
         Sound nothing;
         block(*p, nullptr, 0, kBlock, nullptr, 48000, 120, &changes);
-        if (++ticks % 15 == 0) save();
+        if (++ticks % 15 == 0 && (hidden || (used && GetTickCount64() - usedAt > 600))) save(), used = false;
     }
 };
 
@@ -464,6 +482,7 @@ int edit(wchar_t **a, bool hidden) { // plugin class state title values
     Window w;
     w.p = &p;
     w.state = a[2];
+    w.hidden = hidden;
     w.view = owned(p.controller->createView(ViewType::kEditor));
     if (!w.view || w.view->isPlatformTypeSupported(kPlatformTypeHWND) != kResultTrue) return fail("That plugin has no window.");
     ViewRect size;
@@ -481,17 +500,25 @@ int edit(wchar_t **a, bool hidden) { // plugin class state title values
     w.view->setFrame(&w);
     if (w.view->attached(w.hwnd, kPlatformTypeHWND) != kResultOk) return fail("The plugin's window would not open.");
     SetWindowLongPtrW(w.hwnd, GWLP_USERDATA, (LONG_PTR)&w);
-    w.save();
+    if (hidden || state.empty()) w.save(); // a box with no settings yet gets the ones it opens with
+    else w.kept = takeState(p); // as it opens: nothing has been changed yet
     if (!hidden) {
         ShowWindow(w.hwnd, SW_SHOW);
         SetForegroundWindow(w.hwnd);
     }
     SetTimer(w.hwnd, 1, 33, NULL);
     MSG msg;
-    while (GetMessageW(&msg, NULL, 0, 0) > 0) TranslateMessage(&msg), DispatchMessageW(&msg);
+    while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+        const UINT m = msg.message;
+        if (m == WM_LBUTTONDOWN || m == WM_LBUTTONUP || m == WM_LBUTTONDBLCLK || m == WM_RBUTTONDOWN || m == WM_RBUTTONUP || m == WM_MBUTTONDOWN ||
+            m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL || m == WM_KEYDOWN || m == WM_SYSKEYDOWN || m == WM_POINTERDOWN || m == WM_POINTERUP ||
+            m == WM_POINTERWHEEL)
+            w.touched();
+        TranslateMessage(&msg), DispatchMessageW(&msg);
+    }
     KillTimer(w.hwnd, 1);
     w.tick();
-    w.save();
+    if (hidden || w.used) w.save();
     w.view->removed();
     stop(p);
     leave(0);

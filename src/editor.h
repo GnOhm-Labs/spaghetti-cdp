@@ -1,7 +1,7 @@
 // The editor window: plain Win32, drawn with GDI+.
 #pragma once
 
-#define SPAGHETTI_VERSION "0.1.6" // the one place it is written for the program; installer.nsi has its own
+#define SPAGHETTI_VERSION "0.1.7" // the one place it is written for the program; installer.nsi has its own
 #include <windows.h>
 #include <windowsx.h>
 #include <objidl.h>
@@ -20,6 +20,7 @@ using std::min;
 #include <memory>
 #include <random>
 
+#include "mutate_list.h"
 #include "public.sdk/source/common/pluginview.h"
 #include "model.h"
 #include "report.h"
@@ -542,7 +543,7 @@ class Editor : public Steinberg::CPluginView {
     void choosePlugin(unsigned link) {
         model_.say("Looking for plugins...");
         const std::vector<vst::Installed> all = vst::installed();
-        if (all.empty()) return model_.say("No VST3 plugins found in the standard VST3 folders.");
+        if (all.empty()) model_.say("No VST3 plugins found. You can add a folder that has some.");
         HMENU menu = CreatePopupMenu(), sub = NULL;
         std::wstring folder;
         int in = 0;
@@ -558,8 +559,43 @@ class Editor : public Steinberg::CPluginView {
             if (!sub) in++;
             AppendMenuW(to, MF_STRING | (column ? MF_MENUBARBREAK : 0), (UINT_PTR)(i + 1), name.c_str());
         }
+        // folders of the person's own, under the plugins
+        const int kAdd = 6000, kDrop = 6001;
+        const std::vector<std::wstring> added = vst::userFolders();
+        if (!all.empty()) AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(menu, MF_STRING, kAdd, L"Add plugin folder...");
+        if (!added.empty()) {
+            HMENU drop = CreatePopupMenu();
+            for (size_t i = 0; i < added.size() && i < 100; i++) AppendMenuW(drop, MF_STRING, kDrop + i, added[i].c_str());
+            AppendMenuW(menu, MF_POPUP, (UINT_PTR)drop, L"Remove an added folder");
+        }
         const int picked = popUp(menu);
-        if (picked) usePlugin(link, all[picked - 1].path);
+        if (picked == kAdd) addPluginFolder(link);
+        else if (picked >= kDrop) {
+            std::vector<std::wstring> left = added;
+            if ((size_t)(picked - kDrop) < left.size()) left.erase(left.begin() + (picked - kDrop));
+            vst::setUserFolders(left);
+            model_.say("Folder removed from the plugin list. Nothing on the disk was touched.");
+        } else if (picked > 0 && (size_t)picked <= all.size()) usePlugin(link, all[picked - 1].path);
+    }
+    void addPluginFolder(unsigned link) {
+        const HRESULT ole = OleInitialize(NULL);
+        BROWSEINFOW info = {};
+        info.hwndOwner = patchWin_ ? patchWin_ : window_;
+        info.lpszTitle = L"A folder with VST3 plugins in it";
+        info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+        wchar_t path[MAX_PATH] = L"";
+        if (PIDLIST_ABSOLUTE item = SHBrowseForFolderW(&info)) {
+            if (!SHGetPathFromIDListW(item, path)) path[0] = 0;
+            CoTaskMemFree(item);
+        }
+        if (SUCCEEDED(ole)) OleUninitialize();
+        if (!*path) return;
+        std::vector<std::wstring> folders = vst::userFolders();
+        bool have = false;
+        for (const std::wstring &f : folders) have = have || !_wcsicmp(f.c_str(), path);
+        if (!have) folders.push_back(path), vst::setUserFolders(folders);
+        choosePlugin(link); // the list again, with what that folder has
     }
     void openPluginWindow(unsigned link) {
         if (Link *l = model_.linkById(link)) {

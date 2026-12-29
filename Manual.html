@@ -20,7 +20,7 @@
 </style>
 
 <h1>Spaghetti CDP</h1>
-<p class="sub">Manual, version 0.1.6</p>
+<p class="sub">Manual, version 0.1.7</p>
 
 <p>Spaghetti CDP puts the sound tools of the Composers Desktop Project (CDP) into a patcher. You load a sound, place
 processes on a canvas, pull cables between them and press <b>Render</b>, and it writes a new sound. It comes as a VST3
@@ -39,31 +39,20 @@ a short sound it can still feel close to playing.</p>
 
 <h2 class="page">1. What is new</h2>
 <div class="new">
-<h3>Capture</h3>
-<ul><li>A rolling copy of the last two minutes you heard. Drag across it, then drag the picked part to a track, save it, or
-send it to Sound A.</li></ul>
-<h3>Envelopes</h3>
-<ul><li>The mouse wheel zooms the graph under the pointer; Shift+wheel moves along it.</li>
-<li>Shift while dragging a point moves it finely.</li></ul>
-<h3>Rendering</h3>
-<ul><li>With <b>Auto</b> on, the sound is no longer stopped while you change things: the new render takes over from it.</li>
-<li>Quick renders follow a control or an envelope point as you drag.</li>
-<li>A module counts the seconds while it renders.</li></ul>
-<h3>Patching and settings</h3>
-<ul><li>Inputs are green rings and outputs red rings. The ring a dragged cable would go into swells.</li>
-<li>Cables rest dimmed; the one under the pointer lights up.</li>
-<li>With several modules chosen, all their settings show on the right, with <b>Random</b> for all or for one.</li>
-<li>Controls and the start and end markers drag smoothly; every setting of a module is on the right.</li>
-<li>The process list is framed, has a scroll bar, and marks favourites with a star.</li></ul>
-<h3>The window</h3>
-<ul><li>Sounds A and B and the Capture box each have <b>Hide</b>, to give the patch more room on small screens.</li>
-<li>In Reaper, <b>Import selected item</b> sits beside <b>Load...</b>, and a small box says what it does.</li></ul>
-<h3>Sounds</h3>
-<ul><li>Stereo sounds are drawn as two waveforms, left above right; mono sounds as one.</li>
-<li>The waveset processes keep the silence at the start and end of a sound.</li>
-<li>Loading a sound with silence at its start or end asks whether to leave it out.</li></ul>
-<h3>Installer</h3>
-<ul><li>Choose the VST3, the standalone program, or both, and where they go.</li></ul>
+<h3>New modules</h3>
+<ul><li><b>Wavetable</b>: a wave cut from the sound, looped as an oscillator.</li>
+<li><b>Wavetable morph</b>: a wave from A and one from B, swept from one to the other.</li>
+<li><b>Waveset sequencer</b>: short waves from along the sound, played as a melody and rhythm.</li></ul>
+<h3>Patching</h3>
+<ul><li><b>Mutate</b> builds a random chain between Sound A and the Output.</li>
+<li>The dot at the top of a module switches it off and on. A bypassed module is greyed and shows no wave.</li>
+<li>After <b>Clear render</b>, Auto renders again; with nothing rendered, <b>Space</b> renders and plays.</li></ul>
+<h3>VST3 effects</h3>
+<ul><li><b>Add plugin folder...</b> for plugins kept outside the standard folders.</li>
+<li>Beat and bar position are sent to the plugin, and short renders are two to three times faster.</li>
+<li>A plugin running on its own clock no longer starts render after render.</li></ul>
+<h3>Fixes</h3>
+<ul><li>Spectral Scatter and the waveset modules stop less often, and Space modules take mono sounds.</li></ul>
 </div>
 
 <h2>2. Installing</h2>
@@ -148,6 +137,7 @@ again. The capture is not saved with the project.</p>
   <tr><td>Cut a cable</td><td>Right click it.</td></tr>
   <tr><td>Choose several</td><td>Drag a frame around them, starting on empty space. Drag one of them to move them all.</td></tr>
   <tr><td>Move around</td><td>Drag empty space with the right button. The wheel zooms. <b>Fit</b> shows everything, <b>Tidy</b> lines the modules up.</td></tr>
+  <tr><td>The dot at the top</td><td>Click it to bypass the module, and again to bring it back. Hollow: nothing plugged in. Green: rendered. Amber: needs render. Blue: rendering. Grey: bypassed.</td></tr>
   <tr><td>Bypass, Copy, Delete</td><td>On the right. Deleting a module in the middle of a line joins the line again.</td></tr>
   <tr><td>Save, Load</td><td>A patch saved as <b>Default</b> is what a new one opens with. Click the patch's name in the top row to switch between your saved patches (Documents\Spaghetti CDP\Patches). A patch file holds the modules, not the sounds, and can be dropped on the window.</td></tr>
 </table>
@@ -162,6 +152,29 @@ again. The capture is not saved with the project.</p>
   <tr><td>LFO, Step LFO</td><td>Move settings. See chapter 12.</td></tr>
   <tr><td>VST3 effect</td><td>One of your own plugins. See chapter 13.</td></tr>
 </table>
+
+<h3>Wavetable</h3>
+<p><b>Wavetable</b>, under <b>Synth</b>, turns a sound into an oscillator. Plug a sound into it: CDP cuts one short
+wave out of it, and the module loops that wave at the pitch you set.</p>
+<table>
+  <tr><td>take</td><td><b>cycles</b>: a number of half waves. <b>time slice</b>: a length in milliseconds.</td></tr>
+  <tr><td>position</td><td>Where in the sound the wave is cut, from start (0) to end (1). Give it an envelope or an LFO to sweep through the sound.</td></tr>
+  <tr><td>cycles, slice ms</td><td>How much is cut, for the two kinds of take.</td></tr>
+  <tr><td>pitch note, fine cents</td><td>The pitch as a MIDI note (60 is middle C), and a small adjustment.</td></tr>
+  <tr><td>length s, level</td><td>How long the result is, and how loud.</td></tr>
+</table>
+<p>It gives a stereo result: left is cut from the left of the sound, right from the right. Like the rest, it renders first.</p>
+<p><b>Wavetable morph</b> takes two sounds, A and B, and cuts a wave from each. <b>sweep</b> moves from one to the
+other over the length (or there and back); <b>off</b> holds the blend set by <b>morph</b>. An envelope or LFO on morph
+takes over from sweep.</p>
+<p><b>Waveset sequencer</b> cuts a short wave for each step from along the sound, between <b>from</b> and <b>to</b>, and
+plays them as notes. <b>melody</b>, <b>scale</b>, <b>root note</b> and <b>octaves</b> choose the notes; <b>step s</b>,
+<b>rhythm</b> and <b>gate</b> the timing; <b>seed</b> gives another random melody.</p>
+
+<h3>Mutate</h3>
+<p>With a sound in A, press <b>Mutate</b> at the top right of the patch. It puts two to four processes picked at random
+between Sound A and the Output. Press again for another: the last mutation is taken away first. <b>Undo</b> goes back.
+Not every chain works with every sound; if one stops with a message, press again.</p>
 
 <h2>9. Settings</h2>
 <p>The settings of the chosen module are on the right. The small arrow on a module opens them on the module too.</p>
@@ -247,6 +260,9 @@ patch and is heard after <b>Render</b>.</p>
   <tr><td>mix</td><td>Blend of the effect and the dry sound.</td></tr>
   <tr><td>Add setting..., Add by turning</td><td>Put up to 8 of the plugin's controls on the module, where envelopes and LFOs can move them. Pick from a list, or turn the control in the plugin's window.</td></tr>
 </table>
+<p>A plugin gets the tempo, and beat and bar position counted from the start of the sound going into it (bar 1), in 4/4.</p>
+<p>The list is read afresh each time. It covers the standard VST3 folders; <b>Add plugin folder...</b> at its foot adds
+one of your own, remembered on this computer.</p>
 <p>A project that uses one of your plugins needs that plugin installed.</p>
 
 <h2>14. Playing and keeping the result</h2>
@@ -258,7 +274,7 @@ patch and is heard after <b>Render</b>.</p>
   <tr><td>Drag the waveform</td><td>Puts the result on your timeline.</td></tr>
   <tr><td>Save WAV...</td><td>Writes the result to a file.</td></tr>
   <tr><td>Send to Sound A</td><td>Uses the result as the new sound A, for another pass.</td></tr>
-  <tr><td>Clear render</td><td>Throws the result away.</td></tr>
+  <tr><td>Clear render</td><td>Throws the result away. With <b>Auto</b> on it is rendered again at once; with Auto off, <b>Space</b> renders and plays it.</td></tr>
   <tr><td>Render folder:</td><td>Where saved and dragged sounds go. Choose a folder, or leave it automatic: your saved Reaper project's media folder, otherwise Documents\Spaghetti CDP.</td></tr>
   <tr><td>Theme:</td><td>The colours of the window.</td></tr>
 </table>

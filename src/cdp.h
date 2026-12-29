@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "procs.h"
+#include "wavetable.h"
 
 namespace cdp {
 
@@ -231,6 +232,50 @@ class Runner {
     // lies between, and the silence is put back around what they make.
     Result run(const Proc &proc, const std::vector<double> &values, const Sound &a, const Sound &b,
                const Curves &curves = Curves()) {
+        // some of the Space programs take stereo only: a mono sound goes to both sides for them
+        if (a.ch.size() == 1 && !strcmp(proc.group, "Space")) {
+            Result plain = runSound(proc, values, a, b, curves);
+            if (plain.error.empty()) return plain;
+            Sound wide_ = a;
+            wide_.ch.push_back(a.ch[0]);
+            Result doubled = runSound(proc, values, wide_, b, curves);
+            return doubled.error.empty() ? doubled : plain;
+        }
+        return runSound(proc, values, a, b, curves);
+    }
+
+    Result runSound(const Proc &proc, const std::vector<double> &values, const Sound &a, const Sound &b, const Curves &curves) {
+        if (!proc.cmd && proc.program && !strcmp(proc.program, "blur") && !strcmp(proc.sub, "scatter") && values.size() >= 2)
+            return scatter(proc, values, a, b, curves);
+        Result r = runChecked(proc, values, a, b, curves);
+        if (r.error.find("exceeds buffer size") == std::string::npos) return r;
+        // a very long cycle (or a silent stretch) did not fit in CDP's 1 MB: once more with its most, 20 MB
+        SetEnvironmentVariableW(L"CDP_MEMORY_BBSIZE", L"20480");
+        r = runChecked(proc, values, a, b, curves);
+        SetEnvironmentVariableW(L"CDP_MEMORY_BBSIZE", NULL);
+        if (r.error.find("exceeds buffer size") != std::string::npos) // in words that say what to do
+            r.error = "A stretch of the sound is too long for this to work on. Lower \"group\", or cut long silences out first.";
+        return r;
+    }
+
+    // Scatter keeps some of the blocks the spectrum is cut into, and stops where asked for
+    // as many as there are or more: "keep" goes no higher than the widest block allows
+    Result scatter(const Proc &proc, std::vector<double> values, const Sound &a, const Sound &b, Curves curves) {
+        const double channel = (a.rate ? a.rate : 48000) / 1024.0; // of CDP's analysis, 513 of them
+        values[1] = std::max(values[1], std::ceil(channel));
+        double widest = values[1];
+        if (curves.size() > 1)
+            for (const Point &p : curves[1]) widest = std::max(widest, toPlain(proc.params[1], p.v));
+        const int wide_ = std::max(1, (int)(widest / channel + 0.5));
+        const double most = std::max(1, (513 + wide_ - 1) / wide_ - 1);
+        values[0] = std::min(values[0], most);
+        if (!curves.empty())
+            for (Point &p : curves[0])
+                if (toPlain(proc.params[0], p.v) > most) p.v = (float)toNorm(proc.params[0], most);
+        return runChecked(proc, values, a, b, curves);
+    }
+
+    Result runChecked(const Proc &proc, const std::vector<double> &values, const Sound &a, const Sound &b, const Curves &curves) {
         const size_t n = a.frames();
         size_t lead = 0, trail = 0;
         auto quiet = [&](size_t i) {
@@ -280,7 +325,7 @@ class Runner {
         Result r;
         tracks_.clear();
         if (a.empty() && proc.kind != Make) return fail("Load or record a sound first.");
-        const bool two = proc.kind == Cross || proc.kind == Pair;
+        const bool two = proc.kind == Cross || proc.kind == Pair || proc.kind == TableTwo;
         if (two && b.empty()) return fail("This one needs a second sound: load B.");
         if (two && a.rate != b.rate) return fail("A and B must have the same sample rate.");
         if (proc.kind == Texture && !b.empty() && a.rate != b.rate) return fail("A and B must have the same sample rate (or clear B).");
@@ -288,6 +333,11 @@ class Runner {
         makeTracks(proc, values, a, curves);
         if (proc.kind == Texture) {
             Result t = texture(proc, values, a, b);
+            removeFolder();
+            return t;
+        }
+        if (proc.kind == Table || proc.kind == TableTwo || proc.kind == Steps) {
+            Result t = bothSides(proc, values, a, b, curves);
             removeFolder();
             return t;
         }
@@ -763,6 +813,222 @@ class Runner {
         return r;
     }
 
+    // ---- our own modules on CDP's "waveform make": it cuts waves out of the sound going
+    // in, and they are played here (wavetable.h) ----
+
+    // left and right each cut and played from their own side of the sound; a mono sound
+    // gives the same on both. A side with nothing to cut stays quiet.
+    Result bothSides(const Proc &proc, const std::vector<double> &v, const Sound &a, const Sound &b, const Curves &curves) {
+        auto side = [](const Sound &s, size_t c) {
+            Sound one;
+            one.rate = s.rate;
+            if (!s.ch.empty()) one.ch.push_back(s.ch[std::min(c, s.ch.size() - 1)]);
+            return one;
+        };
+        const bool stereo = a.ch.size() > 1 || (proc.kind == TableTwo && b.ch.size() > 1);
+        Result made[2];
+        for (int c = 0; c < (stereo ? 2 : 1); c++)
+            made[c] = proc.kind == Table      ? playTables(proc, v, side(a, c), curves)
+                      : proc.kind == TableTwo ? playMorph(proc, v, side(a, c), side(b, c), curves)
+                                              : playSteps(proc, v, side(a, c), curves);
+        if (!stereo) made[1] = made[0];
+        if (!made[0].error.empty() && !made[1].error.empty()) return made[0];
+        Result r;
+        r.sound.rate = a.rate;
+        const Sound &good = made[0].error.empty() ? made[0].sound : made[1].sound;
+        for (auto &m : made) r.sound.ch.push_back(m.error.empty() ? m.sound.ch[0] : std::vector<float>(good.frames(), 0.f));
+        return r;
+    }
+
+    // the sound as one channel in a.wav, for the cutting
+    bool writeMix(const wchar_t *name, const Sound &a) {
+        Sound mono;
+        mono.rate = a.rate;
+        mono.ch.assign(1, std::vector<float>(a.frames(), 0.f));
+        for (auto &ch : a.ch)
+            for (size_t i = 0; i < ch.size() && i < mono.ch[0].size(); i++) mono.ch[0][i] += ch[i] / a.ch.size();
+        return writeWav(path(name), mono);
+    }
+
+    // one wave from `position` (0..1) of a file `seconds` long: `size` half-cycles, or with
+    // `slice`, milliseconds. False where there is nothing to cut.
+    bool cutWave(const char *file, double seconds, double position, bool slice, double size, wavetable::Table &table) {
+        if (cancel_ && cancel_->load()) return false;
+        erase(L"o.wav"); // CDP will not write over a file
+        const double room = std::max(0.0, seconds - (slice ? size / 1000 : 0.02) - 0.002);
+        char time[32];
+        snprintf(time, 32, "%.5f", std::max(0.0, std::min(1.0, position)) * room);
+        Sound wave;
+        return call("waveform", {"make", slice ? "2" : "1", file, "o.wav", time, number(size, !slice)}) &&
+               readWav(path(L"o.wav"), wave) && !wave.empty() && wavetable::build(wave.ch[0], table);
+    }
+
+    // a knob's value at t of the way through, following its envelope if it has one
+    static double at(const Proc &me, const std::vector<double> &v, const Curves &curves, size_t k, float t) {
+        return k < curves.size() && !curves[k].empty() ? toPlain(me.params[k], along(curves[k], t)) : v[k];
+    }
+    static double noteStep(double note, int rate) { return std::min(440 * std::pow(2.0, (note - 69) / 12), rate * 0.45) / rate; }
+
+    static Result silentStart(const Sound &a, double seconds) {
+        Result r;
+        r.sound.rate = a.rate;
+        r.sound.ch.assign(1, std::vector<float>(std::max<size_t>(1, (size_t)(seconds * a.rate)), 0.f));
+        return r;
+    }
+
+    const char *const kNothingCut = "No wave could be cut there: try another position, or a smaller cycles or slice ms.";
+
+    // Wavetable. `v` follows its knobs (procs.h): take, position, cycles, slice ms, note,
+    // cents, length, level.
+    Result playTables(const Proc &me, const std::vector<double> &v, const Sound &a, const Curves &curves) {
+        if (v.size() < me.params.size()) return fail("This module's settings are incomplete.");
+        const bool slice = v[0] > 0.5;
+        const double size = slice ? v[3] : v[2];
+        if (!writeMix(L"a.wav", a)) return fail("Cannot write the scratch files.");
+        const bool moving = curves.size() > 1 && !curves[1].empty();
+        auto placeOf = [&](double position) { return std::max(0.0, std::min(1.0, position)) * (wavetable::kPlaces - 1); };
+        std::vector<char> wanted(wavetable::kPlaces, 0);
+        if (moving) {
+            const int looks = 2000;
+            double was = placeOf(at(me, v, curves, 1, 0));
+            for (int i = 0; i <= looks; i++) {
+                const double now = placeOf(at(me, v, curves, 1, (float)i / looks));
+                for (int k = (int)std::floor(std::min(was, now)); k <= (int)std::ceil(std::max(was, now)); k++) wanted[k] = 1;
+                was = now;
+            }
+        }
+        std::vector<wavetable::Table> tables(moving ? wavetable::kPlaces : 1);
+        std::vector<char> good(tables.size(), 0);
+        if (!moving) good[0] = cutWave("a.wav", a.seconds(), v[1], slice, size, tables[0]);
+        else
+            for (int k = 0; k < wavetable::kPlaces; k++)
+                if (wanted[k]) good[k] = cutWave("a.wav", a.seconds(), (double)k / (wavetable::kPlaces - 1), slice, size, tables[k]);
+        if (cancel_ && cancel_->load()) return fail("Cancelled.");
+        if (std::find(good.begin(), good.end(), 1) == good.end()) return fail(kNothingCut);
+        // a place with nothing in it (silence, the very end) borrows the nearest that has
+        const int places = (int)tables.size();
+        std::vector<int> use(places, 0);
+        for (int k = 0; k < places; k++)
+            for (int d = 0; d < places; d++) {
+                if (k - d >= 0 && good[k - d]) { use[k] = k - d; break; }
+                if (k + d < places && good[k + d]) { use[k] = k + d; break; }
+            }
+
+        Result r = silentStart(a, v[6]);
+        const size_t frames = r.sound.frames(), edge = std::max<size_t>(1, std::min<size_t>(frames / 2, a.rate / 200));
+        double phase = 0, step = 0, gain = 0, place = 0;
+        for (size_t i = 0; i < frames; i++) {
+            const float t = (float)((double)i / frames);
+            if (i % 32 == 0) { // the envelopes are followed every 32 samples
+                step = noteStep(at(me, v, curves, 4, t) + at(me, v, curves, 5, t) / 100, a.rate);
+                gain = at(me, v, curves, 7, t);
+                place = moving ? placeOf(at(me, v, curves, 1, t)) : 0;
+            }
+            const int low = (int)place, high = std::min(low + 1, places - 1);
+            const double mix = place - low, moves = step * wavetable::kSize;
+            double x = wavetable::read(tables[use[low]], phase, moves);
+            if (mix > 0 && use[high] != use[low]) x += (wavetable::read(tables[use[high]], phase, moves) - x) * mix;
+            const double fade = std::min(1.0, (double)std::min(i, frames - 1 - i) / edge);
+            r.sound.ch[0][i] = (float)(x * gain * fade);
+            phase += step;
+            phase -= std::floor(phase);
+        }
+        return r;
+    }
+
+    // Wavetable morph: a wave from A and one from B. Knobs: take, position A, position B,
+    // cycles, slice ms, sweep, morph, note, cents, length, level.
+    Result playMorph(const Proc &me, const std::vector<double> &v, const Sound &a, const Sound &b, const Curves &curves) {
+        if (v.size() < me.params.size()) return fail("This module's settings are incomplete.");
+        const bool slice = v[0] > 0.5;
+        const double size = slice ? v[4] : v[3];
+        if (!writeMix(L"a.wav", a) || !writeMix(L"b.wav", b)) return fail("Cannot write the scratch files.");
+        wavetable::Table first, second;
+        if (!cutWave("a.wav", a.seconds(), v[1], slice, size, first) || !cutWave("b.wav", b.seconds(), v[2], slice, size, second))
+            return fail(kNothingCut);
+        const int sweep = (int)std::floor(v[5] + 0.5);
+        const bool drawn = curves.size() > 6 && !curves[6].empty(); // an envelope or LFO on morph wins
+        Result r = silentStart(a, v[9]);
+        const size_t frames = r.sound.frames(), edge = std::max<size_t>(1, std::min<size_t>(frames / 2, a.rate / 200));
+        double phase = 0, step = 0, gain = 0, mix = 0;
+        for (size_t i = 0; i < frames; i++) {
+            const float t = (float)((double)i / frames);
+            if (i % 32 == 0) {
+                step = noteStep(at(me, v, curves, 7, t) + at(me, v, curves, 8, t) / 100, a.rate);
+                gain = at(me, v, curves, 10, t);
+                mix = drawn || sweep == 0 ? at(me, v, curves, 6, t) : sweep == 1 ? t : 1 - std::fabs(1 - 2 * t);
+                mix = std::max(0.0, std::min(1.0, mix));
+            }
+            const double moves = step * wavetable::kSize;
+            double x = wavetable::read(first, phase, moves);
+            x += (wavetable::read(second, phase, moves) - x) * mix;
+            const double fade = std::min(1.0, (double)std::min(i, frames - 1 - i) / edge);
+            r.sound.ch[0][i] = (float)(x * gain * fade);
+            phase += step;
+            phase -= std::floor(phase);
+        }
+        return r;
+    }
+
+    // Waveset sequencer: a wave for each step, from along the sound, played as notes. Knobs:
+    // steps, melody, scale, rhythm, root, octaves, step s, gate, cycles, from, to, seed,
+    // length, level.
+    Result playSteps(const Proc &me, const std::vector<double> &v, const Sound &a, const Curves &curves) {
+        if (v.size() < me.params.size()) return fail("This module's settings are incomplete.");
+        static const std::vector<std::vector<int>> scales = {{0, 2, 3, 5, 7, 8, 10}, {0, 2, 4, 5, 7, 9, 11}, {0, 3, 5, 7, 10},
+                                                             {0, 2, 4, 6, 8, 10}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}};
+        static const std::vector<std::vector<double>> rhythms = {{1}, {1.34, 0.66}, {0.5, 0.5, 1}, {1.5, 1.5, 1}};
+        const int steps = std::max(1, (int)(v[0] + 0.5)), melody = (int)(v[1] + 0.5);
+        const auto &scale = scales[std::min((int)scales.size() - 1, (int)(v[2] + 0.5))];
+        const auto &rhythm = rhythms[std::min((int)rhythms.size() - 1, (int)(v[3] + 0.5))];
+        if (!writeMix(L"a.wav", a)) return fail("Cannot write the scratch files.");
+        std::vector<wavetable::Table> tables(steps);
+        std::vector<char> good(steps, 0);
+        for (int k = 0; k < steps; k++)
+            good[k] = cutWave("a.wav", a.seconds(), v[9] + (v[10] - v[9]) * (steps > 1 ? (double)k / (steps - 1) : 0), false, v[8], tables[k]);
+        if (cancel_ && cancel_->load()) return fail("Cancelled.");
+        if (std::find(good.begin(), good.end(), 1) == good.end()) return fail("No wave could be cut there: try other from and to, or fewer cycles.");
+
+        // the notes, as degrees of the scale over the octaves
+        const int degrees = (int)scale.size() * std::max(1, (int)(v[5] + 0.5));
+        unsigned long long random = 2654435761u * (unsigned long long)(v[11] + 1);
+        std::vector<int> degree(steps, 0);
+        for (int k = 0; k < steps; k++) {
+            const double u = steps > 1 ? (double)k / (steps - 1) : 0;
+            random = random * 6364136223846793005ull + 1442695040888963407ull;
+            const double d = melody == 0 ? u : melody == 1 ? 1 - u : melody == 2 ? 1 - std::fabs(1 - 2 * u)
+                             : melody == 3 ? (k % 2 ? 1 - u : u) : melody == 4 ? (double)((random >> 33) % 1000) / 999 : 0;
+            degree[k] = (int)(d * (degrees - 1) + 0.5);
+        }
+
+        Result r = silentStart(a, v[12]);
+        const size_t frames = r.sound.frames();
+        double time = 0; // in samples
+        for (int n = 0; (size_t)time < frames; n++) {
+            const int k = n % steps;
+            const double long_ = std::max(8.0, v[6] * rhythm[n % rhythm.size()] * a.rate);
+            const size_t from = (size_t)time;
+            time += long_;
+            if (!good[k]) continue; // a rest where there was nothing to cut
+            const float t = (float)((double)from / frames);
+            const double note = at(me, v, curves, 4, t) + 12 * (degree[k] / (int)scale.size()) + scale[degree[k] % scale.size()];
+            const double step = noteStep(note, a.rate), moves = step * wavetable::kSize;
+            const double gain = at(me, v, curves, 13, t);
+            const size_t sounds = std::max<size_t>(2, (size_t)(long_ * std::max(0.02, std::min(1.0, at(me, v, curves, 7, t)))));
+            const size_t attack = std::min<size_t>(sounds / 2, a.rate / 500), release = std::max<size_t>(1, std::min<size_t>(sounds / 2, a.rate / 100));
+            double phase = 0;
+            for (size_t i = 0; i < sounds && from + i < frames; i++) {
+                double e = 1 - 0.4 * i / sounds;
+                if (i < attack) e *= (double)i / attack;
+                if (sounds - 1 - i < release) e *= (double)(sounds - 1 - i) / release;
+                r.sound.ch[0][from + i] = (float)(wavetable::read(tables[k], phase, moves) * gain * e);
+                phase += step;
+                phase -= std::floor(phase);
+            }
+        }
+        return r;
+    }
+
     // TEXTURE's "notedata": the sources' pitch, then the line or rhythm, the harmony and
     // the motif, whichever this function uses. Each note: time, source, pitch, level, length
     bool writeNotes(int root, int harmony, int line, int rhythm, int motif) {
@@ -1023,6 +1289,8 @@ class Runner {
         if (code != 0 && getenv("CDPVST_SHOW")) printf("exit %lu\n", code), show(line, log);
         crashed_ = code >= 0xC0000000u && code < 0xFFFFFF00u; // not CDP's own -1, -3 and so on
         if (code != 0) error_ = lastLines(log);
+        if (code != 0 && error_.find("NO SILENCES FOUND") != std::string::npos) // in words that say what to do
+            error_ = "This needs silent gaps between the sounds going in. Put Envelope gate (Level) or Insert many gaps (Envelope) before it.";
         return code == 0;
     }
 

@@ -6,13 +6,13 @@ A VST3 plugin and a standalone program for 64-bit Windows, by GnOhm-Labs and Vag
 **Made together with [Claude Code](https://claude.com/claude-code):** the ideas, the choices and the testing
 are GnOhm-Labs'; Claude, Anthropic's AI, wrote the code with me.
 
-Version 0.1.6, an early build. Unofficial: not made or endorsed by the Composers Desktop Project.
+Version 0.1.7, an early build. Unofficial: not made or endorsed by the Composers Desktop Project.
 
 ![The patcher: a sound split through two processes, mixed and sent to the Output](docs/screenshots/patcher.png)
 
 ## Download
 
-Get **Spaghetti-CDP-Setup-0.1.6.exe** from the [releases page](https://github.com/GnOhm-Labs/spaghetti-cdp/releases)
+Get **Spaghetti-CDP-Setup-0.1.7.exe** from the [releases page](https://github.com/GnOhm-Labs/spaghetti-cdp/releases)
 (64-bit Windows). The installer lets you choose the VST3, the standalone program, or both.
 
 > **Windows will probably warn you.** The installer is not code-signed, so you may see *"Windows protected your PC"*.
@@ -34,7 +34,9 @@ them, press **Render**, and drag the result to your DAW's track. It is **not** a
 - **A patcher**: chains, splits, mixes, joins and notes. Only what changed is rendered again.
 - **Envelopes** for settings CDP can move over time, with points and curves you can bend.
 - **LFO and step LFO** modules, free or synced to tempo, cabled to any movable setting.
-- **VST3 effects** as modules in the patch.
+- **Wavetable, wavetable morph and waveset sequencer**: play waves cut from your own sounds.
+- **Mutate**: a random chain of modules to start from.
+- **VST3 effects** as modules in the patch, from the standard folders or your own.
 - **Sound A and B**: load, drop or record; pick a part of the file by dragging across it.
 - **Listening**: hear any module on its own, loop, play from MIDI, level meter and fader on the Output.
 - **Capture**: a rolling copy of the last two minutes you heard; pick a part and drag it to a track.

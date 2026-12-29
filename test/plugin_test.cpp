@@ -721,6 +721,146 @@ static void autoTest(const std::string &dir) {
         CHECK(m.maxTime == 30);
         editor->setMaxTime(most);
     }
+    { // the Wavetable module: a wave cut from A, played at the pitch asked for
+        Runner runner(std::wstring(dir.begin(), dir.end()), nullptr, 60);
+        const Proc &p = procs()[find("Wavetable")];
+        Sound a;
+        a.rate = 48000;
+        a.ch.assign(2, std::vector<float>(48000));
+        for (int i = 0; i < 48000; i++) // one tone that turns into another half way
+            a.ch[0][i] = a.ch[1][i] = 0.5f * (float)std::sin(i * 6.2831853 * (i < 24000 ? 220 : 517) / 48000);
+        std::vector<double> v;
+        for (const Param &q : p.params) v.push_back(q.def);
+        v[4] = 69, v[6] = 1; // the A above middle C, for a second
+        auto crossings = [](const Sound &s) {
+            int n = 0;
+            for (size_t i = 1; i < s.frames(); i++) n += s.ch[0][i - 1] < 0 && s.ch[0][i] >= 0;
+            return n;
+        };
+        auto loudest = [](const Sound &s) {
+            float top = 0;
+            for (float x : s.ch[0]) top = std::max(top, std::fabs(x));
+            return top;
+        };
+        for (int take = 0; take < 2; take++) {
+            v[0] = take;
+            Result r = runner.run(p, v, a, Sound(), {});
+            CHECK(r.error.empty() && r.sound.ch.size() == 2 && r.sound.frames() == 48000);
+            if (!r.error.empty()) continue;
+            CHECK(loudest(r.sound) > 0.5 && loudest(r.sound) <= 0.71);
+            CHECK(crossings(r.sound) >= 438); // once a cycle at the least
+        }
+        Curves curves(p.params.size());
+        curves[1] = {{0, 0}, {1, 1}};
+        curves[4] = {{0, 0.5f}, {1, 0.7f}};
+        Result swept = runner.run(p, v, a, Sound(), curves);
+        CHECK(swept.error.empty() && swept.sound.frames() == 48000 && loudest(swept.sound) > 0.5);
+        Sound quiet = a;
+        for (auto &ch : quiet.ch) std::fill(ch.begin(), ch.end(), 0.f);
+        CHECK(!runner.run(p, v, quiet, Sound(), {}).error.empty());
+    }
+    { // the morph takes a wave from each of two sounds, the sequencer a wave for each step
+        Runner runner(std::wstring(dir.begin(), dir.end()), nullptr, 60);
+        Sound a, b;
+        a.rate = b.rate = 48000;
+        a.ch.assign(1, std::vector<float>(48000)), b.ch = a.ch;
+        for (int i = 0; i < 48000; i++)
+            a.ch[0][i] = 0.5f * (float)std::sin(i * 6.2831853 * 220 / 48000), b.ch[0][i] = i % 100 < 50 ? 0.4f : -0.4f;
+        auto defaults = [](const Proc &p) {
+            std::vector<double> v;
+            for (const Param &q : p.params) v.push_back(q.def);
+            return v;
+        };
+        const Proc &morph = procs()[find("Wavetable morph")];
+        Result r = runner.run(morph, defaults(morph), a, b, {});
+        CHECK(r.error.empty() && r.sound.frames() == 192000);
+        CHECK(!runner.run(morph, defaults(morph), a, Sound(), {}).error.empty());
+        const Proc &seq = procs()[find("Waveset sequencer")];
+        for (int melody = 0; melody < 6; melody++) {
+            std::vector<double> v = defaults(seq);
+            v[1] = melody, v[3] = melody % 4, v[12] = 1.5;
+            Result s = runner.run(seq, v, a, Sound(), {});
+            CHECK(s.error.empty() && s.sound.frames() == 72000);
+            float top = 0;
+            if (s.error.empty())
+                for (float x : s.sound.ch[0]) top = std::max(top, std::fabs(x));
+            CHECK(top > 0.3 && top <= 0.71);
+        }
+    }
+    { // the stereo-only modules take a mono sound too
+        Runner runner(std::wstring(dir.begin(), dir.end()), nullptr, 60);
+        Sound a;
+        a.rate = 48000;
+        a.ch.assign(1, std::vector<float>(48000));
+        for (int i = 0; i < 48000; i++) a.ch[0][i] = 0.5f * (float)std::sin(i * 6.2831853 * 220 / 48000);
+        for (const char *name : {"Narrow stereo", "Mirror stereo", "Spin stereo", "Gather to stereo", "Widen by phase", "Invert one channel"}) {
+            const Proc &p = procs()[find(name)];
+            std::vector<double> v;
+            for (const Param &q : p.params) v.push_back(q.def);
+            CHECK(runner.run(p, v, a, Sound(), {}).error.empty());
+        }
+    }
+    { // Scatter asked to keep more blocks than there are keeps as many as it can
+        Runner runner(std::wstring(dir.begin(), dir.end()), nullptr, 60);
+        Sound a;
+        a.rate = 48000;
+        a.ch.assign(1, std::vector<float>(48000));
+        for (int i = 0; i < 48000; i++) a.ch[0][i] = 0.5f * (float)std::sin(i * 6.2831853 * 220 / 48000);
+        const Proc &p = procs()[find("Scatter")];
+        CHECK(runner.run(p, {200, 500}, a, Sound(), {}).error.empty());
+        CHECK(runner.run(p, {30, 50}, a, Sound(), {}).error.empty());
+        Curves curves(p.params.size());
+        curves[0] = {{0, 0}, {1, 1}};
+        curves[1] = {{0, 0}, {1, 1}};
+        CHECK(runner.run(p, {30, 50}, a, Sound(), curves).error.empty());
+    }
+    { // a long silent stretch is one very long cycle: CDP is given more room for it
+        Runner runner(std::wstring(dir.begin(), dir.end()), nullptr, 60);
+        Sound a;
+        a.rate = 48000;
+        a.ch.assign(1, std::vector<float>(48000 * 10, 0.f));
+        for (int i = 0; i < 48000; i++) a.ch[0][i] = a.ch[0][48000 * 9 + i] = 0.4f * (float)std::sin(i * 6.2831853 * 220 / 48000);
+        const Proc &p = procs()[find("Repeat no stretch")];
+        std::vector<double> v;
+        for (const Param &q : p.params) v.push_back(q.def);
+        const Result r = runner.run(p, v, a, Sound(), {});
+        CHECK(r.error.empty() && !r.sound.empty());
+    }
+    { // an added plugin folder is searched too; this computer's own list is put back after
+        const std::vector<std::wstring> mine = vst::userFolders();
+        wchar_t temp[MAX_PATH];
+        GetTempPathW(MAX_PATH, temp);
+        const std::wstring folder = std::wstring(temp) + L"spaghetti-folder-test", one = folder + L"\\Zz Folder Test.vst3";
+        CreateDirectoryW(folder.c_str(), NULL);
+        CreateDirectoryW(one.c_str(), NULL);
+        vst::setUserFolders({folder});
+        CHECK(vst::find("Zz Folder Test.vst3") == one);
+        vst::setUserFolders(mine);
+        CHECK(vst::find("Zz Folder Test.vst3").empty() && vst::userFolders() == mine);
+        RemoveDirectoryW(one.c_str()), RemoveDirectoryW(folder.c_str());
+    }
+    { // Mutate: a new chain each time, in place of the last one
+        const Patch before = m.patch;
+        editor->pressMutate();
+        const size_t first = m.patch.nodes.size();
+        for (int i = 0; i < 6; i++) editor->pressMutate();
+        CHECK(m.patch.nodes.size() <= first + 2 && m.patch.nodes.size() + 2 >= first);
+        m.patch = before;
+    }
+    { // the dot at the top of a module switches it off and on
+        const unsigned d = m.addNode(nProcess, find("Repeat"), 200, 200);
+        auto press = [&] {
+            const POINT top = editor->patchBoxTop(d);
+            const float zoom = (float)(editor->patchPort(d, 0, true).x - top.x) / 88;
+            const int at = top.x + (int)(76 * zoom);
+            editor->patchDown(at, top.y, false, false), editor->patchUp(at, top.y);
+        };
+        press();
+        CHECK(m.patch.node(d)->link.bypass);
+        press();
+        CHECK(!m.patch.node(d)->link.bypass);
+        m.patch.remove(d);
+    }
     { // CDP's optional settings: out of the way until More, and then kept in sight once changed
         const unsigned w = m.addNode(nProcess, find("Pitch warp"), 200, 200);
         Link &l = m.patch.node(w)->link;

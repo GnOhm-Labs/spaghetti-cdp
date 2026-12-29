@@ -1,5 +1,31 @@
 # What has been added
 
+## 0.1.7
+
+### New
+- **Wavetable** (under Synth): cuts one wave out of the sound going in and loops it as an oscillator. Envelopes and
+  LFOs can move where the wave is cut, the pitch and the level.
+- **Wavetable morph**: a wave from A and a wave from B, blended or swept from one to the other.
+- **Waveset sequencer**: a short wave cut from along the sound for each step, played as a melody and rhythm.
+- **Mutate** (top right of the patch): puts a random chain of processes between Sound A and the Output.
+- **On/off dot**: click the dot at the top of a module to bypass it, and again to bring it back. The dot is hollow
+  while nothing is plugged in.
+- **Add plugin folder...** at the foot of the plugin list, for VST3 plugins kept outside the standard folders.
+
+### Better
+- A bypassed module shows no waveform or playhead, says "Bypassed" by its dot, and its sockets turn grey.
+- After Clear render, Auto renders again by itself; with nothing rendered, Space renders and plays.
+- The stereo-only modules under Space now take a mono sound.
+- VST3 effects get beat and bar position (bar 1 is the start of the sound), for effects that follow the beat.
+- VST3 effect renders start sooner: a short sound renders two to three times faster.
+
+### Fixed
+- A plugin that changes its settings on its own clock no longer makes Auto render over and over while its window
+  is open.
+- Spectral Scatter no longer stops when "keep" is more than its blocks allow: it keeps as many as it can.
+- Waveset modules no longer stop with "exceeds buffer size" on sounds with a long silent stretch.
+- Scatter events now says what it needs when a sound has no silent gaps.
+
 ## 0.1.6
 
 ### New

@@ -403,7 +403,7 @@ inline const About kAbout[] = {
     {"Space", "Gather to stereo", L"Starts near mono and opens out to stereo."},
     {"Space", "Spread from centre", L"Moves the sound from the centre outward over several channels."},
     {"Space", "Circle around", L"Moves the sound in a circle around the speakers."},
-    {"Space", "Scatter events", L"Sends separate events to different speakers."},
+    {"Space", "Scatter events", L"Sends separate events to different speakers. It needs truly silent gaps between them."},
     {"Space", "Shred to speakers", L"Shreds the sound and spreads the pieces over speakers."},
     {"Space", "Zigzag to speakers", L"Zigzags through the sound while panning around."},
     {"Space", "Iterate to speakers", L"Loose repeats sent around the speakers."},
@@ -463,5 +463,8 @@ inline const About kAbout[] = {
     {"Spec pitch", "Vary toward chord", L"Bends the pitches towards a chord."},
     {"Filter", "Random filter bank", L"Runs the sound through a random bank of filters."},
     {"Plugins", "VST3 effect", L"Runs the sound through one of your own VST3 effects. \"tail s\" gives echoes and reverbs time to ring out."},
+    {"Synth", "Wavetable", L"Cuts one wave out of the sound going in and loops it as an oscillator. \"position\" is where it is cut: give it an envelope or an LFO to sweep through the sound. \"take\" picks between a number of half-cycles and a time slice."},
+    {"Synth", "Wavetable morph", L"Cuts one wave out of A and one out of B, and loops a blend of the two. \"sweep\" moves from one to the other by itself; an envelope or LFO on \"morph\" takes over."},
+    {"Synth", "Waveset sequencer", L"Cuts a short wave from along the sound for each step and plays them as notes: a melody and rhythm made of the sound's own waveforms."},
 };
 } // namespace cdp

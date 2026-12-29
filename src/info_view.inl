@@ -82,7 +82,7 @@
         if (tip < 0) return boxes[-2 - tip];
         std::wstring s = kAbout[tip].text;
         const Kind kind = procs()[tip].kind;
-        if (kind == Cross || kind == Pair) s += L"\nUses two sounds: A and B.";
+        if (kind == Cross || kind == Pair || kind == TableTwo) s += L"\nUses two sounds: A and B.";
         if (kind == Make) s += L"\nMakes its own sound, so nothing needs to go in.";
         return s;
     }

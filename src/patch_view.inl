@@ -136,6 +136,12 @@
                 }
                 return;
             }
+            if (n.type == nProcess && wx >= n.x + kBoxW - 21 && wx <= n.x + kBoxW - 3 && wy >= n.y + 3 && wy < n.y + 21) {
+                pushUndo(); // the dot at the top: this module off, or on again
+                n.link.bypass = !n.link.bypass;
+                host_.dirty();
+                return;
+            }
             if (n.type == nProcess && !n.link.knobs.empty() && wx >= n.x + kBoxW - 22 && wx <= n.x + kBoxW - 2 &&
                 wy >= n.y + baseHeight(n) - 19 && wy < n.y + baseHeight(n)) {
                 n.folded = !n.folded; // the arrow right of ENV
@@ -583,8 +589,13 @@
         else if (key == VK_DELETE) removeSelected();
         else if (key == 'B' && !control && (!many_.empty() || (n && n->type == nProcess))) bypass();
         else if (key == VK_SPACE) {
+            const auto out = model_.sound(kOut);
             if (model_.playhead() >= 0) model_.silence();
-            else model_.audition(kOut);
+            else if (out && !out->empty()) model_.audition(kOut);
+            else { // nothing rendered: render, and play it when it is there
+                playWhenMade_ = true;
+                if (!model_.rendering()) model_.renderPatch();
+            }
         } else {
             return false;
         }
@@ -641,7 +652,13 @@
     }
     // quick renders keep up with the drag; slow ones wait until it is let go
     static constexpr unsigned kLive = 1500; // ms
+    bool playWhenMade_ = false; // Space was pressed with nothing rendered
     void autoTick(DWORD now) {
+        if (playWhenMade_ && !model_.rendering()) {
+            playWhenMade_ = false;
+            const auto out = model_.sound(kOut);
+            if (out && !out->empty() && model_.playhead() < 0) model_.audition(kOut);
+        }
         if (!auto_ || model_.rendering() || model_.recording()) return;
         const bool live = turning() && model_.took < kLive;
         if (!live && (drag_ != dragNone || GetCapture())) return;
@@ -954,6 +971,69 @@
         panX_ = (w - (r - l) * zoom_) / 2 - l * zoom_;
         panY_ = (h - (b - t) * zoom_) / 2 - t * zoom_;
     }
+    // a chain of two to four processes picked at random, between Sound A and the Output. The
+    // next press takes its own modules away again and makes another; Undo goes back
+    void mutate() {
+        const auto a = model_.sound(kA);
+        if (!a || a->empty()) {
+            model_.say("Load or record a sound into A first, then press Mutate.");
+            return;
+        }
+        std::vector<int> pool;
+        for (const char *key : kMutable) {
+            const int i = procByKey(key);
+            if (i >= 0) pool.push_back(i);
+        }
+        if (pool.empty()) return;
+        pushUndo();
+        Patch &p = model_.patch;
+        for (unsigned id : mutated_) p.remove(id);
+        mutated_.clear();
+        unsigned source = 0, out = 0;
+        for (const Node &n : p.nodes) {
+            if (n.type == nSoundA && !source) source = n.link.id;
+            if (n.type == nOutput) out = n.link.id;
+        }
+        if (!source) source = model_.addNode(nSoundA, -1, 20, 180);
+        const float left = p.node(source)->x;
+        float top = p.node(source)->y; // below whatever already lies to the right of A
+        for (const Node &n : p.nodes)
+            if (n.type != nSoundA && n.type != nOutput && n.x + kBoxW > left + kBoxW) top = std::max(top, n.y + boxHeight(n) + 30);
+        const int count = 2 + (int)(random_() % 3);
+        if (!out) out = model_.addNode(nOutput, -1, left + (count + 1) * (kBoxW + 48), top);
+        for (size_t i = p.cables.size(); i-- > 0;) // only the new chain is heard
+            if (p.cables[i].to == out) p.cables.erase(p.cables.begin() + i);
+        std::uniform_real_distribution<float> lean(-0.2f, 0.2f);
+        unsigned last = source;
+        std::string names;
+        for (int i = 0; i < count; i++) {
+            const int which = pool[random_() % pool.size()];
+            const unsigned id = model_.addNode(nProcess, which, left + (i + 1) * (kBoxW + 48), top);
+            Node *n = p.node(id);
+            for (size_t k = 0; k < n->link.knobs.size(); k++) { // near the defaults, where they are known to work
+                const Param q = knobParam(n->link, (int)k);
+                if (!q.extra && q.scale != Choice) n->link.knobs[k] = std::max(0.f, std::min(1.f, n->link.knobs[k] + lean(random_)));
+            }
+            n->folded = true;
+            p.connect(last, 0, id, 0);
+            last = id;
+            mutated_.push_back(id);
+            names += (i ? ", " : "") + std::string(procs()[which].name);
+        }
+        Node *end = p.node(out);
+        end->x = left + (count + 1) * (kBoxW + 48), end->y = top;
+        p.connect(last, 0, out, 0);
+        needFit_ = true;
+        select(0);
+        model_.say("Mutation: " + names + ". Press Mutate for another, or Undo.");
+        host_.dirty();
+        if (!auto_) model_.renderPatch();
+    }
+    std::vector<unsigned> mutated_; // the modules the last Mutate made
+  public:
+    void pressMutate() { mutate(); } // for the tests and the manual's pictures
+  private:
+
     // columns by how dragged each box is from a source
     void tidy() {
         pushUndo();
@@ -1371,7 +1451,8 @@
         g.DrawRectangle(&edge, x, y, kBoxW, full);
         static const wchar_t *const names[] = {L"", L"Sound A", L"Sound B", L"Output", L"Mix", L"Join end to end", L"Split channels", L"Note", L"", L""};
         const Proc *proc = n.type == nProcess ? &procs()[n.link.proc] : nullptr;
-        text(g, proc ? wide(titleOf(n.link)) : names[n.type], x + 6, y + 3, kBoxW - 24, 18, 12, off ? dim() : ink());
+        text(g, proc ? wide(titleOf(n.link)) : names[n.type], x + 6, y + 3, off ? kBoxW - 82 : kBoxW - 24, 18, 12, off ? dim() : ink());
+        if (off) text(g, L"Bypassed", x + kBoxW - 74, y + 4, 54, 16, 11, dim()); // beside the grey dot
         if (n.type == nNote) {
             text(g, n.note.empty() ? L"Type on the right." : wide(n.note), x + 6, y + 28, kBoxW - 12, h - 32, 11, ink(), false, true);
             return;
@@ -1379,7 +1460,14 @@
         const Model::BoxState state = model_.state(n.link.id, memo);
         SolidBrush dot(off ? theme::color(theme::off) : state == Model::boxDone ? accent()
                        : state == Model::boxWorking ? theme::color(theme::working) : theme::color(theme::play));
-        g.FillEllipse(&dot, x + kBoxW - 17, y + 7, 10, 10);
+        bool plugged = false; // the dot is hollow until sound can get to the module (or, making its own, leave it)
+        for (const Cable &c : model_.patch.cables)
+            plugged = plugged || (model_.patch.inputs(n) ? c.to == n.link.id : c.from == n.link.id);
+        if (plugged || off) g.FillEllipse(&dot, x + kBoxW - 17, y + 7, 10, 10);
+        else {
+            Pen hollow(&dot, 1.6f);
+            g.DrawEllipse(&hollow, x + kBoxW - 16, y + 8, 8, 8);
+        }
         if (n.type == nMix) {
             for (int k = 0; k < model_.patch.inputs(n); k++) {
                 const int row = y + 30 + 22 * k;
@@ -1392,11 +1480,11 @@
             }
             text(g, L"level of each input", x + 8, y + h - 18, kBoxW - 16, 16, 10, dim());
         } else {
-            const auto made = model_.madeBy(n.link.id);
+            const auto made = off ? nullptr : model_.madeBy(n.link.id); // bypassed: it makes nothing, and shows none
             waveform(g, x + 12, y + 30, pictureW(n), h - 52, made);
             if (n.type == nOutput) levelStrip(g, x, y, h);
             std::wstring foot;
-            if (off) foot = L"bypassed";
+            if (off) foot = L""; // it says so at the top
             else if (state == Model::boxWorking) foot = renderingText(n.link.id);
             else if (n.type == nSoundA || n.type == nSoundB) foot = made ? wide(model_.label(n.type == nSoundA ? kA : kB)) : L"empty";
             else if (state == Model::boxStale) foot = made ? L"changed: needs render" : L"needs render";
@@ -1474,7 +1562,8 @@
         }
         // sockets: a green ring where sound goes in, a red one where it comes out, in every theme
         SolidBrush hole(theme::color(theme::well));
-        Pen into(Color(255, 79, 190, 112), 2.4f), from(Color(255, 224, 82, 82), 2.4f);
+        const Color grey = theme::color(theme::off); // both grey on a bypassed module, as its dot is
+        Pen into(off ? grey : Color(255, 79, 190, 112), 2.4f), from(off ? grey : Color(255, 224, 82, 82), 2.4f);
         for (int out = 0; out < 2; out++) {
             const int count = out ? Patch::outputs(n) : model_.patch.inputs(n);
             for (int k = 0; k < count; k++) {
@@ -1758,6 +1847,7 @@
     void cornerButtons(Gdiplus::Graphics &g) {
         const int y = canvas_.top + 8, fit_ = canvas_.right - 8 - 44, tidy_ = fit_ - 5 - 52;
         const size_t before = hits_.size();
+        button(g, tidy_ - 5 - 66, y, 66, 24, L"Mutate", false, [this] { mutate(); });
         button(g, tidy_, y, 52, 24, L"Tidy", false, [this] { tidy(); });
         button(g, fit_, y, 44, 24, L"Fit", false, [this] { needFit_ = true; });
         if (!registering_) hits_.resize(before);
@@ -2170,8 +2260,8 @@
                 L"Double-click a process or module to add", L"it, or drag it onto the canvas, or onto", L"a cable to put it in between.", L"",
                 L"Drag from a socket to a socket. Cables", L"into the same socket are added up.", L"Right-click a cable to cut it.", L"Drag empty space to choose several,", L"right-drag it to move around.",
                 L"Wheel zooms. Double-click a module to", L"hear it. Double-click empty space,", L"then type, to add a module there.", L"",
-                L"Del removes, Ctrl+D copies, B", L"bypasses, Ctrl+Z undoes, Space plays.", L"",
-                L"Green: rendered. Amber: needs render.", L"Blue: rendering."};
+                L"Del removes, Ctrl+D copies, B", L"(or the dot on a module) bypasses,", L"Ctrl+Z undoes, Space plays.",
+                L"Dot: hollow: nothing plugged in.", L"Green: rendered. Amber: needs render.", L"Blue: rendering. Grey: bypassed."};
             text(g, L"Nothing chosen", x, y, w - 26, 26, 16, ink());
             for (const wchar_t *line : help) text(g, line, x, y += 19, w, 18, 12, dim());
             return;
@@ -2261,13 +2351,65 @@
             waveform(g, x, y + 18, w, 46, s);
             y += 70;
         };
-        if (model_.patch.inputs(*n) > 0) picture(L"Into this module", model_.intoBox(id));
+        if (n->type == nProcess && procs()[n->link.proc].kind >= Table) wavePictures(g, *n, x, y, w, height);
+        else if (model_.patch.inputs(*n) > 0) picture(L"Into this module", model_.intoBox(id));
         if (n->type == nSoundA || n->type == nSoundB) {
             text(g, L"Drag across the part to use", x, y, w, 16, 11, dim());
             cutPicture(g, x, y + 18, w, 72, n->type == nSoundA ? kA : kB);
         } else if (n->type != nNote) {
-            picture(L"Out of this module", model_.madeBy(id));
+            picture(L"Out of this module", n->type == nProcess && n->link.bypass ? nullptr : model_.madeBy(id));
         }
+    }
+
+    // the Wavetable module: where in the sound the wave is cut, and the wave that loops
+    void wavePictures(Gdiplus::Graphics &g, const Node &n, int x, int &y, int w, int height) {
+        using namespace Gdiplus;
+        const Proc &p = procs()[n.link.proc];
+        auto value = [&](int k) { return toPlain(p.params[k], n.link.knobs[k]); };
+        // one input's picture, with where it is cut marked: at a place, or over a stretch
+        auto source = [&](const wchar_t *title, int in, double from, double to) {
+            if (y + 68 > height - kBottomH) return;
+            const auto into = model_.intoBox(n.link.id, in);
+            text(g, title, x, y, w, 16, 11, dim());
+            waveform(g, x, y + 18, w, 46, into);
+            if (into && into->frames()) {
+                const int left = x + (int)(std::min(from, to) * (w - 3)), wide_ = std::max(3, (int)(std::fabs(to - from) * w));
+                SolidBrush mark(theme::color(theme::working, 90));
+                g.FillRectangle(&mark, std::min(left, x + w - wide_), y + 18, wide_, 46);
+            }
+            y += 70;
+        };
+        if (p.kind == TableTwo) {
+            source(L"Cut from A", 0, value(1), value(1));
+            source(L"Cut from B", 1, value(2), value(2));
+        } else if (p.kind == Steps) source(L"The stretch the steps are cut from", 0, value(9), value(10));
+        else source(L"Cut from the sound going in", 0, value(1), value(1));
+        const auto made = n.link.bypass ? nullptr : model_.madeBy(n.link.id);
+        if (y + 68 > height - kBottomH) return;
+        if (p.kind == Steps) { // notes rather than one wave: show what was made
+            text(g, L"Out of this module", x, y, w, 16, 11, dim());
+            waveform(g, x, y + 18, w, 46, made);
+            y += 70;
+            return;
+        }
+        text(g, p.kind == TableTwo ? L"The wave at the start" : L"The wave that loops", x, y, w, 16, 11, dim());
+        SolidBrush back(panel());
+        g.FillRectangle(&back, x, y + 18, w, 46);
+        if (made && made->frames()) { // three turns of what was made, from just past its fade in
+            const int note = p.kind == TableTwo ? 7 : 4;
+            const double hz = 440 * std::pow(2.0, (value(note) + value(note + 1) / 100 - 69) / 12);
+            const size_t from = made->rate / 200, count = (size_t)(3 * made->rate / hz);
+            if (count > 1 && from + count < made->frames()) {
+                std::vector<PointF> line;
+                for (int i = 0; i < w; i++) {
+                    const float s = std::max(-1.f, std::min(1.f, made->ch[0][from + (size_t)i * count / w]));
+                    line.push_back(PointF((REAL)(x + i), y + 41 - 21 * s));
+                }
+                Pen pen(accent(), 1.5f);
+                g.DrawLines(&pen, line.data(), (INT)line.size());
+            }
+        }
+        y += 70;
     }
 
     // several modules chosen: the settings of every process among them, each in its own frame
@@ -2454,6 +2596,7 @@
         part(2, tight ? L"Save..." : L"Save WAV...", false, [this] { save(kOut); });
         part(3, tight ? L"Clear" : L"Clear render", false, [this] {
             model_.clearRender();
+            autoDone_ = autoSeen_ = 0; // with Auto on, it is rendered afresh at once
             host_.dirty();
         });
         part(4, tight ? L"To Sound A" : L"Send to Sound A", false, [this] {
@@ -2511,7 +2654,7 @@
         for (const Node &n : model_.patch.nodes) {
             const bool its = slot == kA || slot == kB ? n.type == (slot == kA ? nSoundA : nSoundB)
                                                       : end && model_.patch.reaches(n.link.id, end);
-            if (!its || n.type == nMix || n.type == nNote) continue;
+            if (!its || n.type == nMix || n.type == nNote || (n.type == nProcess && n.link.bypass)) continue;
             const float wx = n.x + 12 + at * pictureW(n);
             const POINT a = toScreen(wx, n.y + 30), b = toScreen(wx, n.y + baseHeight(n) - 22);
             if (a.x > canvas_.left && a.x < canvas_.right && a.y >= canvas_.top && b.y <= canvas_.bottom) g.DrawLine(&now, (int)a.x, (int)a.y, (int)b.x, (int)b.y);

@@ -92,7 +92,7 @@ struct Patch {
     int inputs(const Node &n) const {
         if (n.type == nProcess) {
             const Kind k = procs()[n.link.proc].kind;
-            return k == Make ? 0 : k == Cross || k == Pair || k == Texture ? 2 : 1;
+            return k == Make ? 0 : k == Cross || k == Pair || k == Texture || k == TableTwo ? 2 : 1;
         }
         if (n.type == nMix || n.type == nJoin) { // always one free
             int top = 0;

@@ -79,7 +79,25 @@ inline void search(const std::wstring &dir, const std::wstring &under, std::vect
     FindClose(h);
 }
 
-// the VST3 effects and instruments in the standard folders, by name; nothing is loaded
+// folders the person has added to the standard ones, kept on this computer (not in projects)
+inline std::vector<std::wstring> userFolders() {
+    static wchar_t text[16384];
+    DWORD size = sizeof(text);
+    std::vector<std::wstring> all;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\CDP Render", L"PluginFolders", RRF_RT_REG_SZ, NULL, text, &size) != ERROR_SUCCESS)
+        return all;
+    std::wstringstream in(text);
+    for (std::wstring line; std::getline(in, line);)
+        if (!line.empty()) all.push_back(line);
+    return all;
+}
+inline void setUserFolders(const std::vector<std::wstring> &folders) {
+    std::wstring text;
+    for (const std::wstring &f : folders) text += f + L"\n";
+    RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\CDP Render", L"PluginFolders", REG_SZ, text.c_str(), (DWORD)((text.size() + 1) * sizeof(wchar_t)));
+}
+
+// the VST3 effects and instruments in the standard folders and the added ones, by name; nothing is loaded
 inline std::vector<Installed> installed() {
     std::vector<Installed> all;
     if (!extraFolder().empty()) search(extraFolder(), L"", all, 0);
@@ -88,6 +106,7 @@ inline std::vector<Installed> installed() {
         if (FAILED(SHGetFolderPathW(NULL, where, NULL, 0, base))) continue;
         search(std::wstring(base) + (where == CSIDL_LOCAL_APPDATA ? L"\\Programs\\Common\\VST3" : L"\\VST3"), L"", all, 0);
     }
+    for (const std::wstring &f : userFolders()) search(f, L"", all, 0);
     std::stable_sort(all.begin(), all.end(), [](const Installed &a, const Installed &b) {
         const int f = _wcsicmp(a.folder.c_str(), b.folder.c_str());
         return f ? f < 0 : _wcsicmp(a.file.c_str(), b.file.c_str()) < 0;

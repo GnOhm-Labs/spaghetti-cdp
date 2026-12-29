@@ -270,7 +270,7 @@
                         }
                     } else {
                         const Proc &proc = procs()[n.link.proc];
-                        const bool two = proc.kind == Cross || proc.kind == Pair;
+                        const bool two = proc.kind == Cross || proc.kind == Pair || proc.kind == TableTwo;
                         Sound first = !in.empty() && in[0] ? *in[0] : Sound(), second;
                         if (in.size() > 1 && in[1]) second = first.empty() ? *in[1] : atRate(*in[1], first.rate);
                         if (first.empty() && proc.kind != Make) error = who + " has nothing plugged in.";

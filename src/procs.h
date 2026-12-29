@@ -36,6 +36,9 @@ enum Kind {
     Make,     // no input
     Spread,   // mono in, many channels out
     Hosted,   // not CDP: a VST3 effect, run by the helper program (vst.h)
+    Table,    // waves cut from the sound by CDP, played by our own oscillator (wavetable.h)
+    TableTwo, // the same, with a wave from each of two sounds
+    Steps,    // the same, a wave for each step of a sequence
 };
 
 struct Proc {
@@ -224,6 +227,26 @@ inline const std::vector<Proc> &procs() {
         addMore(list);
         // last, so that everything before it keeps its number
         list.push_back({"Plugins", "VST3 effect", "", "", "", Hosted, {{"tail s", "", 0, 30, 2, Lin}, {"mix", "", 0, 1, 1, Lin}}});
+        list.push_back({"Synth", "Wavetable", "waveform", "make", "", Table,
+                        {{"take", "", 0, 1, 0, Choice, {"cycles", "time slice"}}, {"position", "", 0, 1, 0.3, Lin},
+                         {"cycles", "", 1, 64, 4, Int}, {"slice ms", "", 1, 100, 10, Exp}, {"pitch note", "", 12, 108, 48, Lin},
+                         {"fine cents", "", -100, 100, 0, Lin}, {"length s", "", 0.1, 60, 4, Exp}, {"level", "", 0.05, 1, 0.7, Lin}}});
+        list.back().varies = 1u << 1 | 1u << 4 | 1u << 5 | 1u << 7; // position, pitch, fine, level
+        list.push_back({"Synth", "Wavetable morph", "waveform", "make", "", TableTwo,
+                        {{"take", "", 0, 1, 0, Choice, {"cycles", "time slice"}}, {"position A", "", 0, 1, 0.3, Lin},
+                         {"position B", "", 0, 1, 0.3, Lin}, {"cycles", "", 1, 64, 4, Int}, {"slice ms", "", 1, 100, 10, Exp},
+                         {"sweep", "", 0, 2, 1, Choice, {"off", "A to B", "there and back"}}, {"morph", "", 0, 1, 0.5, Lin},
+                         {"pitch note", "", 12, 108, 48, Lin}, {"fine cents", "", -100, 100, 0, Lin},
+                         {"length s", "", 0.1, 60, 4, Exp}, {"level", "", 0.05, 1, 0.7, Lin}}});
+        list.back().varies = 1u << 6 | 1u << 7 | 1u << 8 | 1u << 10;
+        list.push_back({"Synth", "Waveset sequencer", "waveform", "make", "", Steps,
+                        {{"steps", "", 2, 32, 8, Int}, {"melody", "", 0, 5, 4, Choice, {"rise", "fall", "arch", "zigzag", "random", "one note"}},
+                         {"scale", "", 0, 4, 2, Choice, {"minor", "major", "pentatonic", "whole tone", "chromatic"}},
+                         {"rhythm", "", 0, 3, 0, Choice, {"even", "swing", "gallop", "tresillo"}}, {"root note", "", 24, 96, 48, Int},
+                         {"octaves", "", 1, 4, 2, Int}, {"step s", "", 0.03, 1, 0.15, Exp}, {"gate", "", 0.05, 1, 0.6, Lin},
+                         {"cycles", "", 1, 32, 4, Int}, {"from", "", 0, 1, 0, Lin}, {"to", "", 0, 1, 1, Lin},
+                         {"seed", "", 0, 999, 1, Int}, {"length s", "", 0.1, 60, 4.8, Exp}, {"level", "", 0.05, 1, 0.7, Lin}}});
+        list.back().varies = 1u << 4 | 1u << 7 | 1u << 13;
         for (Proc &p : list)
             for (const Vary &v : kVaries)
                 if (std::string(p.group) + "/" + p.name == v.key) p.varies = v.knobs;
